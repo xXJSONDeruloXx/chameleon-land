@@ -93,6 +93,64 @@ final class Shelf {
         byte[] bytes=new byte[65536];int count;
         while((count=in.read(bytes))!=-1)out.write(bytes,0,count);
     }
+    static Intent gamePicker(){
+        return new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+    }
+    String importGames(Intent result,File home,File games,String model)throws IOException{
+        Set<Uri> files=new LinkedHashSet<>();
+        ClipData batch=result.getClipData();
+        if(batch!=null)for(int i=0;i<batch.getItemCount();i++)files.add(batch.getItemAt(i).getUri());
+        if(result.getData()!=null)files.add(result.getData());
+        int count=0,ports=0;
+        String problem="";
+        for(Uri uri:files){
+            try{
+                if(importOne(uri,home,games,model))ports++;
+                count++;
+            }catch(Exception e){
+                problem=e instanceof FileAlreadyExistsException?"A file with this name already exists":e.getMessage();
+            }
+        }
+        if(count==0)throw new IOException(problem==null||problem.isEmpty()?"No files imported":problem);
+        return "Imported "+count+" of "+files.size()+(ports>0?" • Open PortMaster for queued ZIPs":"")+(count<files.size()?" • "+problem:"");
+    }
+    boolean importOne(Uri uri,File home,File games,String model)throws IOException{
+        ContentResolver resolver=context.getContentResolver();
+        String name;
+        try(android.database.Cursor c=resolver.query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
+            if(c==null||!c.moveToFirst())throw new IOException("No filename");
+            name=c.getString(0).replaceAll("[^A-Za-z0-9 _.()+-]","_");
+        }
+        if(name.startsWith(".")||name.length()>120)throw new IOException("Invalid filename");
+        String lower=name.toLowerCase(Locale.ROOT);
+        boolean zip=home!=null&&!Overlay.supported(model)&&lower.endsWith(".zip");
+        File folder;
+        long limit=268435456L;
+        boolean gb=false;
+        if(zip)folder=new File(home,"root/mnt/mmc/MUOS/PortMaster/autoinstall");
+        else{
+            String[] library=Overlay.library(lower);
+            gb=library[3].matches("GB|GBC");
+            limit=library[3].equals("PS")?4294967296L:gb?8388608L:67108864L;
+            folder=games!=null?new File(games,"ROMS/"+library[1]):new File(home,"root/"+Overlay.medium(model)+(Overlay.supported(model)?"/Roms/"+library[2]:"/ROMS/"+library[1]));
+        }
+        folder.mkdirs();
+        File dest=new File(folder,name);
+        if(dest.exists())throw new FileAlreadyExistsException(name);
+        File temp=File.createTempFile("import-",".tmp",context.getCacheDir());
+        try{
+            try(InputStream in=resolver.openInputStream(uri);OutputStream out=new FileOutputStream(temp)){
+                long total=0;
+                int n;byte[] b=new byte[65536];
+                while((n=in.read(b))!=-1){
+                    if((total+=n)>limit||temp.getUsableSpace()<256000000L)throw new IOException("File too large or not enough storage");
+                    out.write(b,0,n);
+                }
+                if(total==0||gb&&(total<32768||total%16384!=0))throw new IOException("Invalid size");
+            }
+            Files.move(temp.toPath(),dest.toPath());return zip;
+        }finally{temp.delete();}
+    }
     void pack(ZipOutputStream out,File root,String path)throws IOException{
         File item=new File(root,path);
         if(folder(item)){
@@ -112,10 +170,11 @@ final class Shelf {
             z.setLevel(1);
             z.putNextEntry(new ZipEntry("card.txt"));
             z.write((name(id)+"\n"+model(id)+"\n").getBytes());z.closeEntry();
+            if(!data){z.putNextEntry(new ZipEntry("platform/"+Overlay.title(model(id))+".txt"));z.closeEntry();}
             if(data){
-                pack(z,slot,"ROMS");pack(z,slot,"MUOS");pack(z,slot,"Saves");
+                for(String part:new String[]{"ROMS","MUOS","Saves","States"})pack(z,slot,part);
             }else if(Overlay.supported(model(id))){
-                File sd=new File(slot,model(id).equals(Overlay.MINI)?"root/mnt/SDCARD":"root/mnt/sdcard");
+                File sd=new File(slot,"root/"+Overlay.medium(model(id)));
                 for(String part:new String[]{"Saves","Bios","Roms",".userdata"})pack(z,sd,part);
             }else{
                 File root=new File(slot,"root");
@@ -132,11 +191,21 @@ final class Shelf {
             int entries=0;
             try(ZipInputStream z=new ZipInputStream(new BufferedInputStream(Objects.requireNonNull(context.getContentResolver().openInputStream(uri))))){
                 ZipEntry e;
+                String platform="";
                 while((e=z.getNextEntry())!=null){
                     String path=e.getName();
+                    if(path.equals("platform/MinUI.txt"))platform="MinUI";
+                    if(path.equals("platform/NextUI.txt"))platform="NextUI";
                     if(path.startsWith("mnt/mmc/"))path=path.substring(8);
-                    path=path.replace("Roms/Game Boy (GB)/","ROMS/Nintendo Game Boy/").replace("Roms/Game Boy Color (GBC)/","ROMS/Nintendo Game Boy Color/");
-                    if(e.isDirectory()||!(path.startsWith("ROMS/")||path.startsWith("Saves/")||path.startsWith("MUOS/save/")||path.startsWith("MUOS/pickles/")))continue;
+                    for(String[] lib:Overlay.LIBRARIES){
+                        String prefix="Roms/"+lib[2]+"/";
+                        if(path.startsWith(prefix)){path="ROMS/"+lib[1]+"/"+path.substring(prefix.length());break;}
+                        String shared=".userdata/shared/";
+                        if(!platform.isEmpty()&&(path.startsWith(shared+lib[3]+"-"+lib[4]+"/")||path.startsWith(shared+".minui/"+lib[3]+"/"))){
+                            path="States/"+platform+"/"+path.substring(shared.length());break;
+                        }
+                    }
+                    if(e.isDirectory()||!(path.startsWith("ROMS/")||path.startsWith("States/")||path.startsWith("Saves/")||path.startsWith("MUOS/save/")||path.startsWith("MUOS/pickles/")))continue;
                     File dest=new File(slot,path);
                     if(path.contains("..")||!dest.getCanonicalPath().startsWith(slot.getCanonicalPath()+"/")||!dest.getParentFile().isDirectory()&&!dest.getParentFile().mkdirs()||!dest.createNewFile())throw new IOException("Unsafe or duplicate backup path");
                     try(OutputStream out=new FileOutputStream(dest)){

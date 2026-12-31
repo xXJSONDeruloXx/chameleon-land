@@ -148,7 +148,7 @@ public class Bench extends Activity {
         put(extra,button("Swap system",0xffffffff,()->go(1)),0,-2,1,3);
         put(extra,button("Controls",0xffffffff,()->controls(id)),0,-2,1,3);
         right.addView(extra,-1,-2);
-        TextView hardware=text((model.equals(Overlay.MINI)?"Allwinner A133P":"Allwinner H700")+"   /   "+shelf.pref.getString(id+".screen",Deck.resolution(model))+"   /   Edit device",13,0xff50645f,true);
+        TextView hardware=text(Overlay.chip(model)+"   /   "+shelf.pref.getString(id+".screen",Deck.resolution(model))+"   /   Edit device",13,0xff50645f,true);
         action(hardware,PAPER,()->device(id));right.addView(hardware,-1,-2);
     }
     void device(String id){
@@ -212,13 +212,12 @@ public class Bench extends Activity {
     void manage(String id){
         selected=id;boolean data=shelf.model(id).equals("data");
         TextView details=text("Measuring storage…",14,PAPER,false);details.setPadding(dp(22),dp(8),dp(20),dp(8));
-        String[] actions={data?"Insert into current device":"Insert system card","Rename","Back up data","Eject","Delete card"};
+        String[] actions=data?new String[]{"Insert into current device","Rename","Back up data","Eject","Delete card","Add ROMs"}:new String[]{"Insert system card","Rename","Back up data","Eject","Delete card"};
         LinearLayout opts=row(false);opts.addView(details);
         ScrollView scroll=new ScrollView(this);scroll.addView(opts);
         AlertDialog box=new AlertDialog.Builder(this).setTitle(shelf.name(id)).setView(scroll).setNegativeButton("Close",null).create();
-        for(int i=0;i<actions.length;i++){
-            int n=i;
-            TextView t=button(actions[i],i==4?0xffffd6c4:PAPER,()->{
+        for(int n:data?new int[]{0,5,1,2,3,4}:new int[]{0,1,2,3,4}){
+            TextView t=button(actions[n],n==4?0xffffd6c4:PAPER,()->{
                 box.dismiss();
                 switch(n){
                 case 0:
@@ -233,6 +232,7 @@ public class Bench extends Activity {
                 case 4:new AlertDialog.Builder(this).setTitle("Delete "+shelf.name(id)+"?").setMessage("This permanently removes this virtual card and everything on it. Other cards and the original download stay intact. Backups include card data, not the system image.")
                     .setPositiveButton("Back up first",(d,w)->backup(id)).setNeutralButton("Delete card",(d,w)->task("Removing card",()->shelf.delete(id))).setNegativeButton("Cancel",null).show();
                 }
+                if(n==5)startActivityForResult(Shelf.gamePicker(),4);
             });put(opts,t,-1,-2,0,2);
         }
         box.show();work.execute(()->{long bytes=Shelf.size(shelf.dir(id));runOnUiThread(()->details.setText(gb(bytes)+"   ·   "+(data?"Games card":shelf.model(id))));});
@@ -263,16 +263,53 @@ public class Bench extends Activity {
         }).setNegativeButton("Cancel",null).show();
     }
     void flash(){
-        menu("New system card",Arrays.asList("muOS   /   Full R2 image","MinUI   /   TrimUI Smart Pro","NextUI   /   Anbernic H700"),i->{
-            if(i==0){flashMu();return;}
-            target=i==1?Overlay.MINI:Overlay.NEXT;
-            if(base()==null){toast("Install a Supernova card first for ARM64 libraries");return;}
-            String file=i==1?"MinUI-20251127-1-base.zip":"NextUI-20261013-0-base.zip";
-            String source=i==1?"shauninman/MinUI/releases/download/v20251127-1/":"LoveRetro/NextUI/releases/download/v6.15.0/";
-            new AlertDialog.Builder(this).setTitle("Experimental   /   "+Overlay.title(target))
+        menu("New system card",Arrays.asList("Choose a handheld","muOS   /   Supernova Full R2","MinUI   /   Base ZIP","NextUI   /   H700 base ZIP"),i->{
+            if(i==0){devices();return;}
+            if(i==1){flashMu();return;}
+            if(i==2){
+                List<String> choices=Arrays.asList(Overlay.MINI,Overlay.FLIP,Overlay.RGB);
+                menu("MinUI target",choices,n->flashZip(choices.get(n)));return;
+            }
+            flashZip(Overlay.NEXT);
+        });
+    }
+    void devices(){
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout list=row(false);scroll.addView(list);
+        AlertDialog picker=new AlertDialog.Builder(this).setTitle("Choose a handheld").setView(scroll).setNegativeButton("Cancel",null).create();
+        List<String> targets=new ArrayList<>(Arrays.asList("RG35XX-H","RG35XX-SP",Overlay.FLIP,Overlay.RGB,Overlay.MINI));
+        for(String name:shelf.hashes.keySet())if(!targets.contains(name))targets.add(name);
+        for(String name:targets){
+            LinearLayout item=row(true);item.setPadding(dp(8),dp(5),dp(8),dp(5));
+            put(item,new Deck(this,name,null),dp(98),dp(70),0,3);
+            LinearLayout label=row(false);
+            String choices=name.equals("RG35XX-H")?"muOS  •  NextUI":Overlay.supported(name)?"MinUI":name.equals("RG35XX-SP")?"muOS":"muOS (experimental)";
+            label.addView(text(name,17,INK,true));
+            label.addView(text(Overlay.chip(name)+"   /   "+Deck.resolution(name),12,0xff536362,false));
+            label.addView(text(choices,13,INK,true));
+            put(item,label,0,-2,1,2);
+            action(item,PAPER,()->{
+                picker.dismiss();
+                if(name.equals("RG35XX-H"))menu(name,Arrays.asList("muOS Supernova","NextUI"),n->{if(n==0)image(name);else flashZip(Overlay.NEXT);});
+                else if(Overlay.supported(name))flashZip(name);
+                else image(name);
+            });
+            put(list,item,-1,-2,0,3);
+        }
+        picker.show();
+    }
+    void flashZip(String name){
+            target=name;
+            boolean next=name.equals(Overlay.NEXT);
+            if(base()==null){
+                new AlertDialog.Builder(this).setTitle("Prepare Linux libraries").setMessage("Install one muOS Supernova card first. Then return here to install "+Overlay.title(name)+" for "+name.replace(" / NextUI","")+".")
+                    .setPositiveButton("Choose muOS image",(d,i)->flashMu()).setNegativeButton("Cancel",null).show();return;
+            }
+            String file=next?"NextUI-20261013-0-base.zip":"MinUI-20251127-1-base.zip";
+            String source=next?"LoveRetro/NextUI/releases/download/v6.15.0/":"shauninman/MinUI/releases/download/v20251127-1/";
+            new AlertDialog.Builder(this).setTitle(Overlay.title(name)+"   /   "+name.replace(" / NextUI",""))
                 .setMessage("Select "+file+". This card uses the release’s ARM64 programs with a private copy of Linux libraries from your Supernova card. Allow 1.3 GB free.")
                 .setPositiveButton("Choose ZIP",(d,j)->pick(1)).setNeutralButton("Download",(d,j)->url("https://github.com/"+source+file)).show();
-        });
     }
     File base(){
         for(String id:shelf.list(false))if(!Overlay.supported(shelf.model(id)))return new File(shelf.dir(id),"root");
@@ -283,11 +320,12 @@ public class Bench extends Activity {
         devices.remove("RG35XX-H");devices.add(0,"RG35XX-H");
         List<String> captions=new ArrayList<>();
         for(String name:devices)captions.add(name+"    "+Deck.resolution(name)+(name.matches("RG35XX-(H|SP)")?"    Tested":"    Experimental"));
-        menu("Select the image’s target",captions,i->{
-            target=devices.get(i);
+        menu("Select the image’s target",captions,i->image(devices.get(i)));
+    }
+    void image(String name){
+            target=name;
             new AlertDialog.Builder(this).setTitle("Flash "+target).setMessage("Use the original muOS Supernova 2612 Full R2 .img.xz. Keep 8.2 GB free after downloading. This creates a new virtual card without changing your file.")
               .setPositiveButton("Choose image",(d,n)->pick(1)).setNeutralButton("Download",(d,n)->url("https://github.com/MustardOS/release/releases/download/2612_SUPERNOVA_FULL_R2/MustardOS_Anbernic-"+target+"_2612_979c89724.img.xz")).setNegativeButton("Cancel",null).show();
-        });
     }
     void url(String address){
         try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(address)));}
@@ -295,7 +333,8 @@ public class Bench extends Activity {
     }
     void firmware(){
         body.addView(text("Install on a new card",18,INK,true));
-        entry(body,"Flash a system card","muOS Full R2   ·   MinUI   ·   NextUI",RED,this::flash);
+        entry(body,"Choose a handheld","Anbernic   ·   Miyoo   ·   Powkiddy   ·   TrimUI",RED,this::devices);
+        entry(body,"Choose firmware","Download or import an image or base ZIP",0,this::flash);
         body.addView(text("Upstream downloads",18,INK,true));
         body.addView(text("These links follow the projects. A listing does not mean this build can boot it.",13,INK,false));
         for(String[] item:new String[][]{
@@ -310,7 +349,8 @@ public class Bench extends Activity {
             {"ArkOS","RK3326 and RK3566","https://github.com/christianhaitian/arkos/wiki"},
             {"Batocera","Device images","https://batocera.org/download"},
             {"Retro Game Corps","Anbernic XX setup guide","https://retrogamecorps.com/2024/06/07/anbernic-rg35xx-family-starter-guide/"},
-            {"Retro Game Corps","Miyoo Mini and Onion setup guide","https://retrogamecorps.com/2022/01/27/miyoo-mini-onion-guide/"}
+            {"Retro Game Corps","Miyoo Mini and Onion setup guide","https://retrogamecorps.com/2022/01/27/miyoo-mini-onion-guide/"},
+            {"Retro Game Corps","Powkiddy RGB30 setup guide","https://retrogamecorps.com/2023/10/27/powkiddy-rgb30-starter-guide/"}
         })entry(body,item[0]+"  ↗",item[1],0,()->url(item[2]));
     }
     void pick(int request){startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),request);}
@@ -318,7 +358,13 @@ public class Bench extends Activity {
         selected=id;startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"Chameleon-"+shelf.name(id).replaceAll("[^a-zA-Z0-9-]","_")+".zip"),2);
     }
     public void onActivityResult(int req,int result,Intent intent){
-        super.onActivityResult(req,result,intent);if(result!=RESULT_OK||intent==null||intent.getData()==null)return;
+        super.onActivityResult(req,result,intent);if(result!=RESULT_OK||intent==null)return;
+        if(req==4){
+            File games=shelf.dir(selected);
+            task("Adding ROMs",()->completion=shelf.importGames(intent,null,games,"data"));
+            return;
+        }
+        if(intent.getData()==null)return;
         Uri uri=intent.getData();
         if(req==1){
             String profile=target;
@@ -336,13 +382,15 @@ public class Bench extends Activity {
     }
     interface Job{void run()throws Exception;}
     void progress(String s){runOnUiThread(()->{progress=s;if(note!=null)note.setText(s);});}
+    String completion;
     void task(String msg,Job job){
+        completion="Done";
         busy=true;progress=msg;showPage();getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         work.execute(()->{
             Exception problem=null;
             try{job.run();}catch(Exception e){problem=e;}
             Exception failure=problem;
-            runOnUiThread(()->{if(isDestroyed())return;busy=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);showPage();if(failure!=null)error(failure);else toast("Done");});
+            runOnUiThread(()->{if(isDestroyed())return;busy=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);showPage();if(failure!=null)error(failure);else toast(completion);});
         });
     }
     void error(Exception e){new AlertDialog.Builder(this).setTitle("Card operation failed").setMessage(e.getMessage()).setPositiveButton("Close",null).show();}

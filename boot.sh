@@ -8,6 +8,11 @@ export SDL_DYNAMIC_API=/sdl2.so
 ln -sfn /proc/self/fd /dev/fd
 if [ -n "$CHAMELEON" ]; then
     SD=/mnt/SDCARD
+    if [ "$CHAMELEON" = rgb30 ]; then
+        SD=/storage/roms
+        # Both RGB30 executables list RGA but import no RGA symbols. SDL supplies video.
+        ln -sfn /rgb30.so /usr/lib/librga.so.2
+    fi
     if [ "$CHAMELEON" = h700 ]; then
         echo /h700.so >>/etc/ld.so.preload
         SD=/mnt/sdcard

@@ -3,7 +3,6 @@ import android.app.*;
 import android.content.*;
 import android.graphics.*;
 import android.os.*;
-import android.provider.OpenableColumns;
 import android.view.*;
 import android.widget.*;
 import java.io.*;
@@ -46,7 +45,7 @@ public class Player extends Activity {
         home=shelf.dir(card);
         setRequestedOrientation(shelf.orientation(card));
         system=shelf.model(card);
-        media=system.equals(Overlay.MINI)?"mnt/SDCARD":system.equals(Overlay.NEXT)?"mnt/sdcard":"mnt/mmc";
+        media=Overlay.medium(system);
         String data=shelf.game(card);
         if(!data.isEmpty())games=shelf.dir(data);
         active=new WeakReference<>(this);
@@ -83,52 +82,21 @@ public class Player extends Activity {
         panel.setPadding(x,y,x,y+bottom);
     }
     void pick(int code){
-        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),code);
+        startActivityForResult(Shelf.gamePicker(),code);
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null)return;
         worker.execute(()->{
-            try(InputStream in=getContentResolver().openInputStream(data.getData())){
-                {
-                    String name;
-                    try(android.database.Cursor c=getContentResolver().query(data.getData(),new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
-                        if(c==null||!c.moveToFirst())throw new IOException("No filename");
-                        name=c.getString(0).replaceAll("[^A-Za-z0-9 _.()+-]","_");
-                    }
-                    if(name.startsWith(".")||name.length()>120)throw new IOException("Invalid filename");
-                    String lower=name.toLowerCase(Locale.ROOT);
-                    if(lower.endsWith(".zip")&&!Overlay.supported(system)){
-                        File zip=local("pending");
-                        try(OutputStream out=new FileOutputStream(zip)){
-                            byte[] buf=new byte[65536];int n,total=0;
-                            while((n=in.read(buf))!=-1){if((total+=n)>268435456)throw new IOException("ZIP exceeds 256 MiB");out.write(buf,0,n);}
-                        }
-                        Files.move(zip.toPath(),local("root/mnt/mmc/MUOS/PortMaster/autoinstall/"+name).toPath());
-                        toast("Queued. Launch PortMaster from Applications.");return;
-                    }
-                    String dir=lower.endsWith(".gb")?"Nintendo Game Boy":lower.endsWith(".gbc")?"Nintendo Game Boy Color":null;
-                    if(dir==null)throw new IOException("Select a .gb or .gbc file");
-                    File folder=games==null?local("root/mnt/mmc/ROMS/"+dir):new File(games,"ROMS/"+dir);
-                    if(games==null&&Overlay.supported(system))folder=local("root/"+media+"/Roms/"+(lower.endsWith(".gbc")?"Game Boy Color (GBC)":"Game Boy (GB)"));
-                    folder.mkdirs();
-                    File temp=local("pending");
-                    try(OutputStream out=new FileOutputStream(temp)){
-                        int n,total=0;byte[] b=new byte[65536];
-                        while((n=in.read(b))!=-1){if((total+=n)>8388608)throw new IOException("Too large");out.write(b,0,n);}
-                        if(total<32768||total%16384!=0)throw new IOException("Invalid size");
-                    }
-                    Files.move(temp.toPath(),new File(folder,name).toPath());toast("Imported "+name);
-                }
-            }catch(Exception e){
-                toast(e.toString());android.util.Log.e("Card","Import",e);
-            }
+            try{
+                toast(shelf.importGames(data,home,games,system));
+            }catch(Exception e){toast(e.getMessage());}
         });
     }
     void boot(){
         try{
             message("Starting "+Overlay.title(system));
-            for(String asset:new String[]{"panel.so","boot.sh","sdl2.so","h700.so"})try(InputStream p=getAssets().open(asset)){
+            for(String asset:new String[]{"panel.so","boot.sh","sdl2.so","h700.so","rgb30.so"})try(InputStream p=getAssets().open(asset)){
                 Files.copy(p,local("root/"+asset).toPath(),StandardCopyOption.REPLACE_EXISTING);
             }
             try(RandomAccessFile f=new RandomAccessFile(local("root/run/panel"),"rw")){
@@ -161,14 +129,21 @@ public class Player extends Activity {
             if(system.equals(Overlay.NEXT))
                 pb.command().addAll(6,Arrays.asList("-b",local("root/usr/lib/libSDL2-2.0.so.0.3200.10").getPath()+":/mnt/sdcard/.system/h700/lib/libSDL2-2.0.so.0"));
             if(games!=null&&Overlay.supported(system)){
-                for(String pair:new String[]{"Nintendo Game Boy:Game Boy (GB)","Nintendo Game Boy Color:Game Boy Color (GBC)"}){
-                    String[] dirs=pair.split(":");
-                    File libdir=new File(games,"ROMS/"+dirs[0]);libdir.mkdirs();
-                    pb.command().addAll(6,Arrays.asList("-b",libdir.getPath()+":/"+media+"/Roms/"+dirs[1]));
+                for(String[] dirs:Overlay.LIBRARIES){
+                    File libdir=new File(games,"ROMS/"+dirs[1]);libdir.mkdirs();
+                    pb.command().addAll(6,Arrays.asList("-b",libdir.getPath()+":/"+media+"/Roms/"+dirs[2]));
                 }
                 if(shelf.pref.getBoolean(card+".saves",false)){
                     File saves=new File(games,"Saves");saves.mkdirs();
                     pb.command().addAll(6,Arrays.asList("-b",saves.getPath()+":/"+media+"/Saves"));
+                    for(String[] dirs:Overlay.LIBRARIES){
+                        for(String sub:new String[]{dirs[3]+"-"+dirs[4],".minui/"+dirs[3]}){
+                            String path="/"+media+"/.userdata/shared/"+sub;
+                            File shared=new File(games,"States/"+Overlay.title(system)+"/"+sub);
+                            shared.mkdirs();local("root"+path).mkdirs();
+                            pb.command().addAll(6,Arrays.asList("-b",shared.getPath()+":"+path));
+                        }
+                    }
                 }
             }else if(games!=null){
                 local("root/mnt/mmc/ROMS/Ports").mkdirs();
@@ -189,7 +164,7 @@ public class Player extends Activity {
             env.clear();env.put("PROOT_TMP_DIR",getCacheDir().getPath());env.put("PROOT_LOADER",lib+"libproot-loader.so");
             env.put("PATH","/system/bin");env.put("TMPDIR","/tmp");
             env.put("TZ",TimeZone.getDefault().getID());
-            if(Overlay.supported(system))env.put("CHAMELEON",system.equals(Overlay.MINI)?"tg5040":"h700");
+            if(Overlay.supported(system))env.put("CHAMELEON",Overlay.platform(system));
             guest=pb.directory(home).redirectErrorStream(true).redirectOutput(local("boot.log")).start();
             if(closed||isDestroyed()){guest.destroy();return;}
             main.post(()->{pause();draw();new Thread(this::audio,"SDL playback").start();});

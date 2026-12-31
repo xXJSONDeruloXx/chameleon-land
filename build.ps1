@@ -22,6 +22,7 @@ try {
     & "$env:ANDROID_HOME/ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe" --target=aarch64-linux-android28 -O2 "-Wl,-z,max-page-size=16384" supervise.c -o out/lib/arm64-v8a/libsupervise.so
     wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 panel.c -o out/system/panel.so -ldl
     wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 h700.c -o out/system/h700.so
+    wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 rgb30.c -o out/system/rgb30.so -ldl
     Copy-Item boot.sh out/system/
     Copy-Item profiles.txt out/system/
     wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 sdl2.c -o out/system/sdl2.so -ldl

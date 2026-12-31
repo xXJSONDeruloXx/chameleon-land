@@ -7,6 +7,7 @@
 #include <string.h>
 #include <time.h>
 #include <stdlib.h>
+#include <pthread.h>
 #include "audio.h"
 typedef struct {
     int freq;uint16_t format;uint8_t channels,silent;uint16_t samples,padding;unsigned size;
@@ -57,17 +58,61 @@ static unsigned playback(const char *name,int capture,const Spec *want,Spec *got
     return open_device(name,capture,want,got,flags);
 }
 static unsigned char keys[512];
+static pthread_mutex_t mutex=PTHREAD_MUTEX_INITIALIZER;
+static pthread_t thread;
+static int opened,paused;
+static void lock_audio(void){pthread_mutex_lock(&mutex);}
+static void unlock_audio(void){pthread_mutex_unlock(&mutex);}
+static void pause_audio(int value){lock_audio();paused=value;unlock_audio();}
+static void *stream_audio(void *arg){
+    uint8_t samples[32768];
+    struct timespec deadline;
+    clock_gettime(CLOCK_MONOTONIC,&deadline);
+    for(;;){
+        lock_audio();
+        if(!opened){unlock_audio();break;}
+        if(!paused){
+            memset(samples,0,audio.size);
+            fill_audio(NULL,samples,audio.size);
+        }
+        unlock_audio();
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC,&now);
+        if((now.tv_sec-deadline.tv_sec)*1000000000LL+now.tv_nsec-deadline.tv_nsec>50000000)deadline=now;
+        deadline.tv_nsec+=audio.samples*1000000000LL/audio.freq;
+        deadline.tv_sec+=deadline.tv_nsec/1000000000;
+        deadline.tv_nsec%=1000000000;
+        clock_nanosleep(CLOCK_MONOTONIC,TIMER_ABSTIME,&deadline,NULL);
+    }
+    return NULL;
+}
+static void close_audio(void){
+    lock_audio();int join=opened;opened=0;unlock_audio();
+    if(join)pthread_join(thread,NULL);
+}
+static int open_legacy(Spec *want,Spec *got){
+    if(opened||!want||!want->callback||want->channels!=2||want->format!=0x8010||
+       want->freq<8000||want->freq>192000||!want->samples||want->samples>8192)return -1;
+    audio=*want;audio.size=audio.samples*4;audio.silent=0;
+    if(got)*got=audio;
+    opened=paused=1;
+    if(pthread_create(&thread,NULL,stream_audio,NULL)){opened=0;return -1;}
+    return 0;
+}
 static const unsigned scans[]={27,22,41,40,82,81,80,79,29,4,20,8,6,25,58,42};
 static const unsigned codes[]={120,115,27,13,0x40000052,0x40000051,0x40000050,0x4000004f,122,97,113,101,99,118,0x4000003a,8};
 static void inject(void){
-    if(!bus)return;
+    if(!bus||frontend==4)return;
     unsigned mask=bus[4]&65535,edges=mask^held;
     held=mask;
     while(edges){
         int i=__builtin_ctz(edges);edges&=edges-1;
         unsigned down=(mask>>i)&1;
         unsigned event[16]={down?0x300:0x301,0,1,down,scans[i],codes[i]};
-        if(frontend){
+        if(frontend==3){
+            static const unsigned flip[]={224,226,228,40,82,81,80,79,44,225,43,42,75,78,41,230};
+            event[4]=flip[i];event[5]=flip[i]==44?32:flip[i]==40?13:flip[i]==41?27:0x40000000|flip[i];
+        }else if(frontend){
             static const unsigned joy[]={0,2,6,7,0,0,0,0,1,3,4,5,10,11,8,9};
             event[2]=0;
             if(i>=4&&i<=7){
@@ -78,7 +123,7 @@ static void inject(void){
                 event[3]=(frontend==2&&(i==0||i==8)?1-joy[i]:joy[i])|(down<<8);
             }
         }
-        keys[scans[i]]=down;
+        keys[frontend==3?event[4]:scans[i]]=down;
         push(event);
     }
 }
@@ -114,7 +159,7 @@ static void frame(void *r){
 }
 int SDL_DYNAPI_entry(unsigned version,void **table,unsigned size){
     const char *platform=getenv("CHAMELEON");
-    if(platform)frontend=strcmp(platform,"h700")==0?2:1;
+    if(platform)frontend=!strcmp(platform,"h700")?2:!strcmp(platform,"my355")?3:!strcmp(platform,"rgb30")?4:1;
     if(frontend){setenv("SDL_VIDEODRIVER","dummy",1);setenv("SDL_AUDIODRIVER","dummy",1);}
     void *sdl=dlopen("libSDL2-2.0.so.0",RTLD_NOW|RTLD_LOCAL);
     int (*fill)(unsigned,void**,unsigned)=sdl?dlsym(sdl,"SDL_DYNAPI_entry"):NULL;
@@ -127,6 +172,10 @@ int SDL_DYNAPI_entry(unsigned version,void **table,unsigned size){
     }
     // Linux SDL 2.32.10 jump table slots from SDL_dynapi_procs.h.
     open_device=table[40];table[40]=playback;
+    if(frontend>=3){
+        table[37]=open_legacy;table[43]=pause_audio;table[51]=lock_audio;
+        table[53]=unlock_audio;table[55]=close_audio;
+    }
     pump=table[75];peep=table[76];poll_event=table[81];push=table[84];
     renderer=table[260];output=table[264];readback=table[304];present=table[305];
     mode=table[464];window=table[470];

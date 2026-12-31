@@ -10,7 +10,7 @@ final class Deck extends View {
     final String model,label;
     int form,color;
     Deck(Context c,String model,String label){super(c);this.model=model;this.label=label;}
-    static String resolution(String name){return name.equals(Overlay.MINI)?"1280 × 720":name.startsWith("RG34")?"720 × 480":name.equals("RGCUBEXX")?"720 × 720":"640 × 480";}
+    static String resolution(String name){return name.equals(Overlay.MINI)?"1280 × 720":name.startsWith("RG34")?"720 × 480":name.equals("RGCUBEXX")||name.equals(Overlay.RGB)?"720 × 720":"640 × 480";}
     void box(Canvas c,float x,float y,float w,float h,float r,int color){
         p.setColor(color);c.drawRoundRect(x,y,x+w,y+h,r,r,p);
     }
@@ -21,7 +21,7 @@ final class Deck extends View {
         p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextAlign(Paint.Align.CENTER);p.setTextSize(size);p.setColor(color);c.drawText(t,x,y,p);
     }
     protected void onDraw(Canvas c){
-        boolean flip=model.endsWith("SP"),vertical=model.endsWith("V")||model.endsWith("PLUS")||model.endsWith("2024");
+        boolean flip=model.endsWith("SP")||model.equals(Overlay.FLIP),vertical=model.endsWith("V")||model.endsWith("PLUS")||model.endsWith("2024");
         if(form!=0){flip=form==3;vertical=form==2;}
         float width=vertical||flip?156:352,height=vertical||flip?246:170;
         float scale=Math.min(getWidth()/width,getHeight()/height);
@@ -32,6 +32,8 @@ final class Deck extends View {
         p.setShader(new LinearGradient(0,0,width,height,new int[]{0xff4e6362,0xffce6786,0xff4f95bc,0xfff0d298}[color],new int[]{0xff19282b,0xff742c55,0xff163152,0xffa77c4e}[color],Shader.TileMode.CLAMP));
         box(c,3,0,width-6,height-12,23,Color.WHITE);p.setShader(null);
         float mid=width/2,sw=width>200?172:128,sh=width>200?132:102;
+        if(width>200&&(model.equals(Overlay.RGB)||model.equals("RGCUBEXX")))sw=129;
+        if(width>200&&model.equals(Overlay.MINI))sh=108;
         box(c,mid-sw/2,12,sw,sh,9,0xff101719);
         box(c,mid-sw/2+9,21,sw-18,sh-21,4,0xff243635);
         type(c,mid,sh/2+5,sw/10,label==null?"NO CARD":Overlay.supported(model)?Overlay.title(model):"muOS",label==null?0xff98aaa4:Bench.MINT);

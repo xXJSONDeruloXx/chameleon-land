@@ -7,7 +7,7 @@ Build a shelf of virtual handhelds on ARM64 Android. Flash an official muOS SD i
 | Firmware | Source to select | Tested on Pocket FIT Elite |
 |---|---|---|
 | muOS | [Supernova 2612 Full R2](https://github.com/MustardOS/release/releases/tag/2612_SUPERNOVA_FULL_R2) compressed SD image | RG35XX-H and RG35XX-SP. Eight other [H700 image digests](profiles.txt) are experimental. |
-| MinUI | [20251127-1 base ZIP](https://github.com/shauninman/MinUI/releases/tag/v20251127-1) | TrimUI Smart Pro ARM64 menu, Minarch and Gambatte |
+| MinUI | [20251127-1 base ZIP](https://github.com/shauninman/MinUI/releases/tag/v20251127-1) | TrimUI Smart Pro, Miyoo Flip (my355) and Powkiddy RGB30. ARM64 menus, Minarch and Gambatte |
 | NextUI | [6.15.0 base ZIP](https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0) | H700 RG35XX-H menu, Minarch and Gambatte with raw core video |
 
 The ZIP releases are SD file sets. Install a Supernova card first. Each ZIP installation copies Linux libraries and tools from that card, then runs the selected platform's original launch script and executables. It does not boot a stock TrimUI or Anbernic system. Allow 1.3 GB free per ZIP installation. Only the listed release files pass verification. **Firmware** also links to upstream projects and setup guides. Those listings include devices with no runtime support here.
@@ -25,10 +25,15 @@ The ZIP releases are SD file sets. Install a Supernova card first. Each ZIP inst
 
 ## On the workbench
 
+| Choose a handheld | Miyoo Flip | Loading a Flip state on RGB30 |
+|---|---|---|
+| ![Device presets](docs/handhelds.png) | ![Flip setup](docs/flip.png) | ![State preview](docs/rgb30-load.png) |
+
 - Select the handheld name to change its shell, finish, name, display bounds and orientation. The target image fixes the chipset and guest resolution. The display bounds fit the original picture inside a custom aspect ratio. A locked landscape handheld can show a narrow portrait layout.
 - Choose **Controls** to show a multi-touch pad, resize it, set opacity or swap A and B. Tap **⋯** for session actions. **F** sends Function.
 - Open **Cards** to flash a new system or create a reusable games card. SD1 holds a private system and library. Inserting SD2 redirects game imports. Eject it to see the original library again. Each system remembers its selection. PortMaster installations stay with muOS on SD1.
 - Choose **Games only** or **Games + saves** when inserting SD2. Only share saves between compatible cores. The muOS and MinUI-style trees use different save formats and locations. A shared game file does not convert states.
+- Choose **Cards → your games card → Add ROMs** to select multiple files. Existing filenames are skipped. Import routes GB, GBC, GBA, NES, SFC, SMC, MD, GEN and PlayStation CHD or PBP files to system folders. Only GB gameplay is verified. Supply any required BIOS separately. ZIP files selected inside muOS are treated as trusted PortMaster packages.
 - Select a card to measure, rename, eject, back up or delete it. Back up both cards separately. ZIPs can include personal settings, ROMs and saves. Keep them private. **Restore games and saves from ZIP** creates a new games card. It restores recognized game and save directories only. Reflash the firmware separately. The ZIP is not a snapshot of running processes.
 
 | MinUI | NextUI | Touch controls |
@@ -52,6 +57,10 @@ Android supplies the kernel. The loader checks the compressed image SHA-256, rea
 The card supplies muxfrontend, Pickles, RetroArch, the cores, PortMaster and launch scripts. The host skips the board audio-ready wait, invokes muOS's own assignment and controller setup scripts, selects the image's software-capable SDL2 build and configures RetroArch's SDL drivers. A guest-only preload and SDL2 dynamic API bridge pass pixels and input between Linux and Android. The host also routes supported stereo streams to AudioTrack. No firmware, game downloads, BIOS or keys are packaged.
 
 ## Tested scope
+
+The [Flip](docs/my355.png) and [RGB30](docs/rgb30.png) versions of MinUI loaded a shared Gambatte slot in both directions, including the preview. A second games-card backup and restore verified that the slot, metadata and screenshot survived. The Flip uses SDL keyboard events. The RGB30 reads Linux input events from an app-local adapter. Its binaries declare a Rockchip RGA dependency without importing RGA functions. The adapter occupies that library slot and SDL performs the drawing. Both use a timed callback to deliver legacy SDL stereo samples. No Rockchip CPU or graphics chip is emulated.
+
+The MinUI Miyoo Mini and A30 builds are ARM32 and cannot run on this ARM64-only test device. The Flip profile is for the RK3566 model. Onion, Allium, spruceOS, KNULLI, ArkOS, ROCKNIX and Batocera remain reference links.
 
 On a Pocket FIT Elite running Android 16, the image picker completed installation, Back opened muOS help and Applications opened the native list. Spark Garden ran via the card's Gambatte core and Pickles. Moving after quicksave and quickloading reproduced the saved screenshot byte for byte. Live suspend and resume preserved the running game. PortMaster downloaded its catalogue and [installed 2048](docs/install.png). Its own shell script launched [RetroArch 1.22.2](docs/quick-menu.png) with the downloaded ARM64 core. Movement, scoring, exit and relaunch worked.
 

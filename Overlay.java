@@ -7,9 +7,33 @@ import java.util.function.Consumer;
 import java.util.zip.*;
 
 final class Overlay {
+    static final String[][] LIBRARIES={
+        {"gb","Nintendo Game Boy","Game Boy (GB)","GB","gambatte"},
+        {"gbc","Nintendo Game Boy Color","Game Boy Color (GBC)","GBC","gambatte"},
+        {"gba","Nintendo Game Boy Advance","Game Boy Advance (GBA)","GBA","gpsp"},
+        {"nes","Nintendo Entertainment System","Nintendo Entertainment System (FC)","FC","fceumm"},
+        {"sfc|smc","Super Nintendo Entertainment System","Super Nintendo Entertainment System (SFC)","SFC","snes9x2005_plus"},
+        {"md|gen","Sega Genesis","Sega Genesis (MD)","MD","picodrive"},
+        {"chd|pbp","Sony PlayStation","Sony PlayStation (PS)","PS","pcsx_rearmed"}
+    };
+    static String[] library(String name)throws IOException{
+        int dot=name.lastIndexOf('.');
+        if(dot>0)for(String[] system:LIBRARIES)if(name.substring(dot+1).matches(system[0]))return system;
+        throw new IOException("Choose GB, GBC, GBA, NES, SFC, SMC, MD, GEN, PlayStation CHD or PBP");
+    }
     static final String MINI="TrimUI Smart Pro",NEXT="RG35XX-H / NextUI";
-    static boolean supported(String model){return MINI.equals(model)||NEXT.equals(model);}
-    static String title(String model){return MINI.equals(model)?"MinUI":NEXT.equals(model)?"NextUI":"Supernova";}
+    static final String FLIP="Miyoo Flip",RGB="Powkiddy RGB30";
+    static String platform(String model){
+        return MINI.equals(model)?"tg5040":NEXT.equals(model)?"h700":FLIP.equals(model)?"my355":RGB.equals(model)?"rgb30":"";
+    }
+    static String medium(String model){
+        return RGB.equals(model)?"storage/roms":NEXT.equals(model)?"mnt/sdcard":supported(model)?"mnt/SDCARD":"mnt/mmc";
+    }
+    static String chip(String model){
+        return MINI.equals(model)?"Allwinner A133P":FLIP.equals(model)||RGB.equals(model)?"Rockchip RK3566":"Allwinner H700";
+    }
+    static boolean supported(String model){return !platform(model).isEmpty();}
+    static String title(String model){return NEXT.equals(model)?"NextUI":supported(model)?"MinUI":"Supernova";}
     static void cloneTree(File from,File to)throws IOException{
         if(Files.isSymbolicLink(from.toPath())){
             Files.createSymbolicLink(to.toPath(),Files.readSymbolicLink(from.toPath()));
@@ -52,10 +76,10 @@ final class Overlay {
         for(String p:new String[]{"bin","lib","lib64","usr/bin","usr/lib","usr/share/zoneinfo"})cloneTree(new File(base,p),new File(root,p));
         for(String p:new String[]{"dev/shm","dev/input","etc","root","sys","tmp","run","proc","mnt","mnt/sdcard"})new File(root,p).mkdirs();
         status.accept("Installing "+title(model));
-        File card=new File(root,next?"mnt/sdcard":"mnt/SDCARD");card.mkdirs();
+        File card=new File(root,medium(model));card.mkdirs();
         extract(zip,card,"",true);
         File inner=new File(card,"MinUI.zip");
-        extract(inner,card,next?"h700":"tg5040",false);
+        extract(inner,card,platform(model),false);
         inner.delete();zip.delete();
         new File(slot,"overlay").createNewFile();
     }
