@@ -24,25 +24,37 @@ final class Overlay {
     static final String MINI="TrimUI Smart Pro",NEXT="RG35XX-H / NextUI";
     static final String FLIP="Miyoo Flip",RGB="Powkiddy RGB30",SPRUCE="Miyoo Flip / spruceOS";
     static final String ROCK="RK3566 Generic / ROCKNIX";
+    static final String KNULLI="RG35XX-H / KNULLI";
+    static final String A30="Miyoo A30";
+    static final String ALLIUM="Miyoo Mini / Allium";
+    static boolean needs32(String model){return A30.equals(model)||ALLIUM.equals(model);}
+    static boolean arm32(){return Arrays.asList(android.os.Build.SUPPORTED_32_BIT_ABIS).contains("armeabi-v7a");}
+    static boolean station(String model){return ROCK.equals(model)||KNULLI.equals(model);}
     static String romPath(String model,String[] lib){
-        if(ROCK.equals(model))return new String[]{"gb","gbc","gba","nes","snes","megadrive","psx"}[Arrays.asList(LIBRARIES).indexOf(lib)];
-        return "Roms/"+(SPRUCE.equals(model)?lib[3]:lib[2]);
+        if(station(model))return new String[]{"gb","gbc","gba","nes","snes","megadrive","psx"}[Arrays.asList(LIBRARIES).indexOf(lib)];
+        return "Roms/"+(SPRUCE.equals(model)||ALLIUM.equals(model)?lib[3]:lib[2]);
     }
     static String platform(String model){
+        if(ALLIUM.equals(model))return "allium";
+        if(A30.equals(model))return "my282";
+        if(KNULLI.equals(model))return "knulli";
         if(ROCK.equals(model))return "rocknix";
         if(SPRUCE.equals(model))return "spruce";
         return MINI.equals(model)?"tg5040":NEXT.equals(model)?"h700":FLIP.equals(model)?"my355":RGB.equals(model)?"rgb30":"";
     }
     static String medium(String model){
+        if(KNULLI.equals(model))return "userdata/roms";
         if(ROCK.equals(model))return "storage/roms";
         return RGB.equals(model)?"storage/roms":NEXT.equals(model)?"mnt/sdcard":supported(model)?"mnt/SDCARD":"mnt/mmc";
     }
     static String chip(String model){
+        if(ALLIUM.equals(model))return "SigmaStar SSD202D";
+        if(A30.equals(model))return "Allwinner A33";
         if(ROCK.equals(model))return "Rockchip RK3566";
         return MINI.equals(model)?"Allwinner A133P":FLIP.equals(model)||SPRUCE.equals(model)||RGB.equals(model)?"Rockchip RK3566":"Allwinner H700";
     }
     static boolean supported(String model){return !platform(model).isEmpty();}
-    static String title(String model){return ROCK.equals(model)?"ROCKNIX":SPRUCE.equals(model)?"spruceOS":NEXT.equals(model)?"NextUI":supported(model)?"MinUI":"Supernova";}
+    static String title(String model){return ALLIUM.equals(model)?"Allium":KNULLI.equals(model)?"KNULLI":ROCK.equals(model)?"ROCKNIX":SPRUCE.equals(model)?"spruceOS":NEXT.equals(model)?"NextUI":supported(model)?"MinUI":"Supernova";}
     static void cloneTree(File from,File to)throws IOException{
         if(Files.isSymbolicLink(from.toPath())){
             Files.createSymbolicLink(to.toPath(),Files.readSymbolicLink(from.toPath()));
@@ -69,12 +81,19 @@ final class Overlay {
         }
     }
     static void install(android.content.Context context,InputStream source,File slot,String model,File base,Consumer<String> status)throws Exception{
-        if(ROCK.equals(model)){
-            if(slot.getUsableSpace()<3200000000L)throw new IOException("Allow 3.2 GB free");
+        if(station(model)){
+            boolean knulli=KNULLI.equals(model);
+            if(slot.getUsableSpace()<(knulli?4000000000L:3200000000L))throw new IOException(knulli?"Allow 4 GB free":"Allow 3.2 GB free");
+            File mesa=null;
+            if(knulli){
+                Shelf shelf=new Shelf(context);
+                for(String id:shelf.list(false))if(ROCK.equals(shelf.model(id)))mesa=new File(shelf.dir(id),"root");
+                if(mesa==null)throw new IOException("Install ROCKNIX first for its Mesa graphics libraries");
+            }
             File payload=new File(slot,"SYSTEM"),root=new File(slot,"root");
-            RockDisk.extract(source,payload,status);
+            RockDisk.extract(source,payload,status,knulli);
             if(!root.mkdir())throw new IOException("Could not prepare system card");
-            status.accept("Extracting ROCKNIX programs and themes");
+            status.accept("Extracting "+title(model)+" programs and themes");
             String lib=context.getApplicationInfo().nativeLibraryDir+"/";
             ProcessBuilder pb=new ProcessBuilder(lib+"libproot.so","-r",base.getPath(),"-w","/","-b","/proc","-b","/dev/null","-b","/dev/urandom",
                 "-b",payload.getPath()+":/SYSTEM","-b",root.getPath()+":/unpacked",
@@ -82,6 +101,9 @@ final class Overlay {
                 "bin","lib","etc","usr/lib/*.so*","usr/lib/dri","usr/lib/gconv","usr/lib/pulseaudio","usr/share/glvnd","usr/share/drirc.d","usr/share/themes",
                 "usr/share/fonts","usr/share/fontconfig","usr/share/retroarch-assets","usr/config/emulationstation","usr/config/retroarch",
                 "usr/bin/*.sh","usr/bin/es_*","usr/bin/emulationstation","usr/bin/retroarch");
+            if(knulli)Collections.addAll(pb.command(),"usr/share/espeak-data","usr/share/emulationstation","usr/share/batocera/datainit/system/batocera.conf",
+                "usr/share/batocera/datainit/system/configs/emulationstation","usr/share/libretro/assets","usr/share/libretro/info","usr/bin/coreutils","usr/bin/gawk","usr/lib/libretro/genesisplusgx_libretro.so");
+            if(!knulli&&arm32())pb.command().add("usr/lib32/*.so*");
             for(String tool:"bash sh busybox cat mkdir ln ls chmod grep cp rm awk sed dirname basename touch env find tr cut head tail sort sync".split(" "))pb.command().add("usr/bin/"+tool);
             for(String core:"gambatte mgba fceumm snes9x genesis_plus_gx pcsx_rearmed".split(" "))pb.command().add("usr/lib/libretro/"+core+"_libretro.*");
             Map<String,String> env=pb.environment();env.clear();
@@ -94,33 +116,68 @@ final class Overlay {
             }
             int result=unpack.waitFor();
             if(result!=0&&result!=2)throw new IOException("Extraction failed ("+result+") "+last);
-            for(String part:new String[]{"usr/bin/bash","usr/bin/emulationstation","usr/bin/retroarch","usr/lib/libretro/gambatte_libretro.so","usr/lib/ld-linux-aarch64.so.1"})
+            for(String part:new String[]{knulli?"bin/bash":"usr/bin/bash","usr/bin/emulationstation","usr/bin/retroarch","usr/lib/libretro/gambatte_libretro.so",knulli?"lib/ld-linux-aarch64.so.1":"usr/lib/ld-linux-aarch64.so.1"})
                 if(!Shelf.regular(new File(root,part)))throw new IOException("Missing "+part+" "+last);
-            for(String p:"dev/shm dev/input root sys tmp run proc mnt var/log storage/roms/saves storage/roms/savestates storage/.config storage/.cache".split(" "))new File(root,p).mkdirs();
+            if(knulli){
+                status.accept("Installing the software graphics driver");
+                File compat=new File(root,"compat");
+                compat.mkdir();
+                for(File f:Objects.requireNonNull(new File(mesa,"usr/lib").listFiles())){
+                    if(f.getName().matches("lib(EGL.*|GLES.*|GLdispatch|SDL2-2.0|gbm|gallium.*|drm|expat|wayland-client|X.*|xcb.*|xshmfence|stdc[+][+]|gcc_s|zstd|z|c|m|dl|rt|pthread|resolv)[.]so.*"))
+                        cloneTree(f,new File(compat,f.getName()));
+                }
+                Files.createSymbolicLink(new File(compat,"libmali.so.0").toPath(),java.nio.file.Paths.get("libGLESv2.so.2"));
+                String loader="ld-linux-aarch64.so.1";
+                Files.copy(new File(mesa,"usr/lib/"+loader).toPath(),new File(root,"lib/"+loader).toPath(),StandardCopyOption.REPLACE_EXISTING);
+                new File(root,"lib/"+loader).setExecutable(true,true);
+                for(String path:new String[]{"usr/lib/dri","usr/share/glvnd","usr/share/drirc.d"})cloneTree(new File(mesa,path),new File(root,path));
+                new File(root,"storage").mkdirs();
+                Files.createSymbolicLink(new File(root,"storage/roms").toPath(),java.nio.file.Paths.get("/userdata/roms"));
+            }
+            for(String p:"dev/shm dev/input root sys tmp run proc mnt var/log storage/.config storage/.cache".split(" "))new File(root,p).mkdirs();
+            for(String p:new String[]{"saves","savestates"})new File(root,medium(model)+"/"+p).mkdirs();
             for(String[] dirs:LIBRARIES)new File(root,medium(model)+"/"+romPath(model,dirs)).mkdirs();
             Files.delete(payload.toPath());
             new File(slot,"overlay").createNewFile();
             return;
         }
         boolean spruce=SPRUCE.equals(model);
-        if(slot.getUsableSpace()<(spruce?4100000000L:1300000000L))throw new IOException(spruce?"Allow 4.1 GB free":"Allow 1.3 GB free");
+        boolean allium=ALLIUM.equals(model);
+        if(slot.getUsableSpace()<(spruce?4100000000L:allium?2200000000L:1300000000L))throw new IOException(spruce?"Allow 4.1 GB free":allium?"Allow 2.2 GB free":"Allow 1.3 GB free");
         boolean next=model.equals(NEXT);
         String digest=next?"d660d064a800bb7019b3f1f0c9d7254fdc33e92cf478e6cc9b480d6788be8f2e":"b1a5ffefb7599ea0f68bddd66ebc8158ee5bb371dfa1990c6fed07117b131632";
         if(spruce)digest="9100e087b74e3de51fea6383121990ce5b831886c12a3ce811497fa3dfc61832";
+        if(allium)digest="14b7e3d0969f13837c6a21f05affeb8e12290c19e206a50b7558337260e52996";
         File zip=new File(slot,spruce?"release.7z":"release.zip");
         MessageDigest hash=MessageDigest.getInstance("SHA-256");
         try(OutputStream out=new DigestOutputStream(new FileOutputStream(zip),hash)){
             byte[] buf=new byte[65536];int n;long total=0;
             while((n=source.read(buf))!=-1){
-                if((total+=n)>(spruce?1701554846L:150000000L))throw new IOException("Unexpected archive size");
+                if((total+=n)>(spruce?1701554846L:allium?242288750L:150000000L))throw new IOException("Unexpected archive size");
                 if(spruce&&total%(32<<20)<n)status.accept("Verifying spruceOS  "+total*100/1701554846L+"%");
                 out.write(buf,0,n);
             }
         }
         StringBuilder hex=new StringBuilder();for(byte b:hash.digest())hex.append(String.format(Locale.ROOT,"%02x",b&255));
         if(!hex.toString().equals(digest))throw new IOException(spruce?"Choose spruceV4.7.0.7z from Firmware":"Choose the original "+title(model)+" base ZIP linked in Firmware");
-        status.accept("Preparing ARM64 runtime");
+        status.accept(needs32(model)?"Preparing ARM32 runtime":"Preparing ARM64 runtime");
         File root=new File(slot,"root");
+        if(needs32(model)){
+            if(!arm32())throw new IOException("This handheld requires native 32-bit ARM support");
+            Shelf shelf=new Shelf(context);
+            File libs=null;
+            for(String id:shelf.list(false))if(ROCK.equals(shelf.model(id))||needs32(shelf.model(id))){
+                File folder=new File(shelf.dir(id),"root/usr/lib32");
+                if(Shelf.regular(new File(folder,"ld-linux-armhf.so.3"))){
+                    libs=folder;
+                    if(ROCK.equals(shelf.model(id)))break;
+                }
+            }
+            if(libs==null)throw new IOException("Flash a ROCKNIX card with ARM32 libraries first");
+            status.accept("Copying ARM32 libraries");
+            cloneTree(libs,new File(root,"usr/lib32"));
+            executable(new File(root,"usr/lib32"));
+        }
         for(String p:new String[]{"bin","lib","lib64","usr/bin","usr/lib","usr/share/zoneinfo"})cloneTree(new File(base,p),new File(root,p));
         for(String p:new String[]{"dev/shm","dev/input","etc","root","sys","tmp","run","proc","mnt","mnt/sdcard"})new File(root,p).mkdirs();
         status.accept("Installing "+title(model));
@@ -160,6 +217,13 @@ final class Overlay {
             zip.delete();new File(slot,"overlay").createNewFile();return;
         }
         extract(zip,card,"",true);
+        if(allium){
+            if(!Shelf.regular(new File(card,".allium/bin/allium-launcher")))throw new IOException("Missing Allium launcher");
+            for(String[] dirs:LIBRARIES)new File(card,romPath(model,dirs)).mkdirs();
+            Files.delete(zip.toPath());
+            new File(slot,"overlay").createNewFile();
+            return;
+        }
         File inner=new File(card,"MinUI.zip");
         extract(inner,card,platform(model),false);
         inner.delete();zip.delete();

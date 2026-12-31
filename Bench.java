@@ -226,17 +226,18 @@ public class Bench extends Activity {
     }
     void mount(String id,String data,boolean saves){shelf.set(id+".sd",data);shelf.pref.edit().putBoolean(id+".saves",saves).apply();go(0);}
     void power(String id){
-        if(Overlay.ROCK.equals(shelf.model(id))){
+        String model=shelf.model(id);
+        if(Overlay.station(model)){
             String data=shelf.game(id);
             File dir=shelf.dir(data.isEmpty()?id:data);
             boolean ready=false;
             for(String[] lib:Overlay.LIBRARIES){
-                File folder=new File(dir,data.isEmpty()?"root/storage/roms/"+Overlay.romPath(Overlay.ROCK,lib):"ROMS/"+lib[1]);
+                File folder=new File(dir,data.isEmpty()?"root/"+Overlay.medium(model)+"/"+Overlay.romPath(model,lib):"ROMS/"+lib[1]);
                 String[] files=folder.list((parent,name)->name.toLowerCase(Locale.ROOT).matches(".+\\.("+lib[0]+")"));
                 if(files!=null&&files.length>0){ready=true;break;}
             }
             if(!ready){
-                new AlertDialog.Builder(this).setTitle("Add a game to start ROCKNIX")
+                new AlertDialog.Builder(this).setTitle("Add a game to start "+Overlay.title(model))
                     .setMessage("EmulationStation needs a game to show its systems. Add games to "+shelf.name(data.isEmpty()?id:data)+" or insert another games card.")
                     .setNeutralButton("Games cards",(d,i)->chooseData(id))
                     .setPositiveButton("Add ROMs",(d,i)->{selected=id;startActivityForResult(Shelf.gamePicker(),5);}).show();
@@ -306,13 +307,15 @@ public class Bench extends Activity {
         }).setNegativeButton("Cancel",null).show();
     }
     void flash(){
-        menu("New system card",Arrays.asList("Choose a handheld","muOS   /   Supernova Full R2","MinUI   /   Base ZIP","NextUI   /   H700 base ZIP","spruceOS   /   Miyoo Flip","ROCKNIX   /   RK3566 Generic"),i->{
+        menu("New system card",Arrays.asList("Choose a handheld","muOS   /   Supernova Full R2","MinUI   /   Base ZIP","NextUI   /   H700 base ZIP","spruceOS   /   Miyoo Flip","ROCKNIX   /   RK3566 Generic","Allium   /   Miyoo Mini","KNULLI   /   RG35XX-H"),i->{
+            if(i==7){flashZip(Overlay.KNULLI);return;}
+            if(i==6){flashZip(Overlay.ALLIUM);return;}
             if(i==5){flashZip(Overlay.ROCK);return;}
             if(i==4){flashZip(Overlay.SPRUCE);return;}
             if(i==0){devices();return;}
             if(i==1){flashMu();return;}
             if(i==2){
-                List<String> choices=Arrays.asList(Overlay.MINI,Overlay.FLIP,Overlay.RGB);
+                List<String> choices=Arrays.asList(Overlay.MINI,Overlay.FLIP,Overlay.RGB,Overlay.A30);
                 menu("MinUI target",choices,n->flashZip(choices.get(n)));return;
             }
             flashZip(Overlay.NEXT);
@@ -322,14 +325,14 @@ public class Bench extends Activity {
         ScrollView scroll=new ScrollView(this);
         LinearLayout list=row(false);scroll.addView(list);
         AlertDialog picker=new AlertDialog.Builder(this).setTitle("Choose a handheld").setView(scroll).setNegativeButton("Cancel",null).create();
-        List<String> targets=new ArrayList<>(Arrays.asList("RG35XX-H","RG35XX-SP",Overlay.FLIP,Overlay.RGB,Overlay.MINI,Overlay.ROCK));
+        List<String> targets=new ArrayList<>(Arrays.asList("RG35XX-H","RG35XX-SP",Overlay.FLIP,Overlay.RGB,Overlay.MINI,Overlay.ROCK,Overlay.A30,Overlay.ALLIUM));
         for(String name:shelf.hashes.keySet())if(!targets.contains(name))targets.add(name);
         for(String name:targets){
             LinearLayout item=row(true);item.setPadding(dp(8),dp(5),dp(8),dp(5));
             put(item,new Deck(this,name,null),dp(98),dp(70),0,3);
             LinearLayout label=row(false);
-            String choices=name.equals("RG35XX-H")?"muOS  •  NextUI":name.equals(Overlay.FLIP)?"MinUI  •  spruceOS":Overlay.supported(name)?Overlay.title(name):name.equals("RG35XX-SP")?"muOS":"muOS (experimental)";
-            label.addView(text(name,17,INK,true));
+            String choices=name.equals("RG35XX-H")?"muOS  •  NextUI  •  KNULLI":name.equals(Overlay.A30)?"MinUI   ·   ARM32 required":name.equals(Overlay.FLIP)?"MinUI  •  spruceOS":Overlay.supported(name)?Overlay.title(name):name.equals("RG35XX-SP")?"muOS":"muOS (experimental)";
+            label.addView(text(Shelf.hardware(name),17,INK,true));
             label.addView(text(Overlay.chip(name)+"   /   "+Deck.resolution(name),12,0xff536362,false));
             label.addView(text(choices,13,INK,true));
             put(item,label,0,-2,1,2);
@@ -343,7 +346,8 @@ public class Bench extends Activity {
     }
     void firmwareFor(String name){
         name=Shelf.hardware(name);
-        if(name.equals("RG35XX-H"))menu(name,Arrays.asList("muOS Supernova","NextUI"),n->{if(n==0)image("RG35XX-H");else flashZip(Overlay.NEXT);});
+        if(name.equals(Shelf.hardware(Overlay.ALLIUM))){flashZip(Overlay.ALLIUM);return;}
+        if(name.equals("RG35XX-H"))menu(name,Arrays.asList("muOS Supernova","NextUI","KNULLI Gladiator II   ·   Experimental"),n->{if(n==0)image("RG35XX-H");else flashZip(n==1?Overlay.NEXT:Overlay.KNULLI);});
         else if(name.equals(Overlay.FLIP))menu(name,Arrays.asList("MinUI","spruceOS"),n->flashZip(n==0?Overlay.FLIP:Overlay.SPRUCE));
         else if(name.equals(Shelf.hardware(Overlay.ROCK)))flashZip(Overlay.ROCK);
         else if(Overlay.supported(name))flashZip(name);
@@ -352,6 +356,20 @@ public class Bench extends Activity {
     void flashZip(String name){
             target=name;
             boolean next=name.equals(Overlay.NEXT);
+            if(Overlay.needs32(name)&&!Overlay.arm32()){
+                new AlertDialog.Builder(this).setTitle(name).setMessage("This Android device does not advertise native ARM32 support. The selected firmware requires it.").setPositiveButton("Close",null).show();return;
+            }
+            if(name.equals(Overlay.ALLIUM)&&base()!=null){
+                new AlertDialog.Builder(this).setTitle("Allium   /   Miyoo Mini")
+                    .setMessage("Experimental. Choose the 1.0.2 ARMv7 release ZIP. Requires a ROCKNIX card with ARM32 libraries. Allow 2.2 GB free.")
+                    .setPositiveButton("Choose ZIP",(d,j)->pick(1)).setNeutralButton("Download",(d,j)->url("https://github.com/goweiwen/Allium/releases/download/v1.0.2/allium-armv7-unknown-linux-gnueabihf.zip")).show();return;
+            }
+            if(name.equals(Overlay.KNULLI)){
+                new AlertDialog.Builder(this).setTitle("KNULLI   /   RG35XX-H")
+                    .setMessage("Experimental. Install Supernova for extraction and ROCKNIX for software graphics first. Download the three RG35XX-H Gladiator II 7z parts and extract together. Choose the resulting .img.gz with 4 GB free.")
+                    .setPositiveButton("Choose image",(d,j)->{if(base()==null)toast("Install Supernova first");else pick(1);})
+                    .setNeutralButton("Downloads",(d,j)->url("https://github.com/knulli-cfw/distribution/releases/tag/20250813")).show();return;
+            }
             if(name.equals(Overlay.ROCK)&&base()!=null){
                 new AlertDialog.Builder(this).setTitle("ROCKNIX   /   RK3566 Generic")
                     .setMessage("Choose the 20261201 Generic .img.gz. Your Supernova card supplies the extraction tool. Allow 3.2 GB free after download.")
@@ -369,7 +387,7 @@ public class Bench extends Activity {
             String file=next?"NextUI-20261013-0-base.zip":"MinUI-20251127-1-base.zip";
             String source=next?"LoveRetro/NextUI/releases/download/v6.15.0/":"shauninman/MinUI/releases/download/v20251127-1/";
             new AlertDialog.Builder(this).setTitle(Overlay.title(name)+"   /   "+name.replace(" / NextUI",""))
-                .setMessage("Select "+file+". This card uses the release’s ARM64 programs with a private copy of Linux libraries from your Supernova card. Allow 1.3 GB free.")
+                .setMessage(name.equals(Overlay.A30)?"Select "+file+". This experimental ARM32 profile needs a ROCKNIX card flashed with this version and a Supernova card. Allow 1.3 GB free.":"Select "+file+". This card uses the release’s ARM64 programs with a private copy of Linux libraries from your Supernova card. Allow 1.3 GB free.")
                 .setPositiveButton("Choose ZIP",(d,j)->pick(1)).setNeutralButton("Download",(d,j)->url("https://github.com/"+source+file)).show();
     }
     File base(){
@@ -400,11 +418,11 @@ public class Bench extends Activity {
         body.addView(text("These links follow the projects. A listing does not mean this build can boot it.",13,INK,false));
         for(String[] item:new String[][]{
             {"MustardOS","Current releases","https://muos.dev/release/current"},
-            {"KNULLI","Anbernic XX and TrimUI","https://knulli.org/play/install/"},
+            {"KNULLI","RG35XX-H   ·   Gladiator II experimental import","https://knulli.org/play/install/"},
             {"MinUI","Base system and SD files","https://github.com/shauninman/MinUI/releases"},
             {"NextUI","TrimUI and Anbernic H700","https://github.com/LoveRetro/NextUI/releases"},
             {"Onion","Miyoo Mini family","https://github.com/OnionUI/Onion/releases"},
-            {"Allium","Miyoo Mini family","https://github.com/goweiwen/Allium/releases"},
+            {"Allium","Miyoo Mini   ·   1.0.2 requires ARM32","https://github.com/goweiwen/Allium/releases"},
             {"spruceOS","Miyoo Flip   ·   4.7.0 import supported","https://github.com/spruceUI/spruceOS/releases"},
             {"ROCKNIX","RK3566 Generic   ·   20261201 import supported","https://github.com/ROCKNIX/distribution/releases"},
             {"ArkOS","RK3326 and RK3566","https://github.com/christianhaitian/arkos/wiki"},

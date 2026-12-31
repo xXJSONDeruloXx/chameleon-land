@@ -1,6 +1,6 @@
 # chameleon-land
 
-Build a shelf of virtual handhelds on ARM64 Android. Flash an official muOS SD image, add a games card and run the firmware's own programs. Switch between muOS, MinUI, NextUI, spruceOS and ROCKNIX from the workbench.
+Build a shelf of virtual handhelds on ARM64 Android. Flash an official muOS SD image, add a games card and run the firmware's own programs. Switch between muOS, MinUI, NextUI, spruceOS, ROCKNIX, KNULLI and Allium from the workbench.
 
 | Set up a handheld | Pick a default games card | Play |
 |---|---|---|
@@ -10,13 +10,16 @@ Choose **Firmware → Choose a handheld** to start with an empty device. Pick a 
 
 Each preset remembers one device setup. Insert SD2 before flashing to give new cards a default library. A system card with its own SD2 choice keeps that choice. Inserting a compatible SD1 into a preset associates its display and controls with that handheld. Cards created without a preset can still use individual settings.
 
-| Firmware | Source to select | Tested on Pocket FIT Elite |
+| Firmware | Source to select | Tested on Pocket FIT Elite unless marked Nova |
 |---|---|---|
 | muOS | [Supernova 2612 Full R2](https://github.com/MustardOS/release/releases/tag/2612_SUPERNOVA_FULL_R2) compressed SD image | RG35XX-H and RG35XX-SP. Eight other [H700 image digests](profiles.txt) are experimental. |
 | MinUI | [20251127-1 base ZIP](https://github.com/shauninman/MinUI/releases/tag/v20251127-1) | TrimUI Smart Pro, Miyoo Flip (my355) and Powkiddy RGB30. ARM64 menus, Minarch and Gambatte |
 | NextUI | [6.15.0 base ZIP](https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0) | H700 RG35XX-H menu, Minarch and Gambatte with raw core video |
 | spruceOS | [4.7.0 full 7z](https://github.com/spruceUI/spruceOS/releases/tag/v4.7.0) | Miyoo Flip PyUI, launcher, RetroArch and Gambatte |
 | ROCKNIX | [RK3566 Generic 20261201 .img.gz](https://github.com/ROCKNIX/distribution/releases/tag/20261202) | EmulationStation, Art Book Next theme, RetroArch and Gambatte |
+| MinUI | [20251127-1 base ZIP](https://github.com/shauninman/MinUI/releases/tag/v20251127-1) | Nova · Miyoo A30 (my282), ARM32 MinUI, Minarch and Gambatte |
+| Allium | [1.0.2 ARMv7 ZIP](https://github.com/goweiwen/Allium/releases/tag/v1.0.2) | Nova · Miyoo Mini, Allium launcher, RetroArch and Gambatte |
+| KNULLI | [Gladiator II RG35XX-H](https://github.com/knulli-cfw/distribution/releases/tag/20250813) | Nova · EmulationStation, RetroArch and Gambatte |
 
 The ZIP releases are SD file sets. Install a Supernova card first. Each ZIP installation copies Linux libraries and tools from that card, then runs the selected platform's original launch script and executables. It does not boot a stock TrimUI or Anbernic system. Allow 1.3 GB free per ZIP installation. Only the listed release files pass verification. **Firmware** also links to upstream projects and setup guides. Those listings include devices with no runtime support here.
 
@@ -30,6 +33,24 @@ The ZIP releases are SD file sets. Install a Supernova card first. Each ZIP inst
 4. Allow notifications for session controls. D-pad or left stick navigates, A selects, B returns, and Android Back sends Function. Swipe to move, tap to select, tap the left edge to go back, or hold for host controls. L1 + R1 also opens host controls.
 
 **Only install trusted software.** Ports run native code with the app's access to its files and network. PRoot provides path translation and is not a security boundary. The app does not request root. Uninstalling or clearing app data removes the installed card and saves.
+
+## Miyoo A30 and Mini
+
+Use an ARM64 Android device with native 32-bit ARM support. Flash Supernova, then flash ROCKNIX using 0.7.0 or newer. The installer copies the 32-bit Linux libraries from ROCKNIX. Choose **Cards → Flash image** and select **MinUI → Miyoo A30** or **Allium**. Allow 1.3 GB free for A30 or 2.2 GB for Allium. Attach a games card with a Game Boy ROM and turn the device on.
+
+| A30 Minarch | Allium launcher | Allium RetroArch |
+|---|---|---|
+| ![Minarch save menu](docs/a30-menu.png) | ![Original Allium launcher](docs/allium.png) | ![Allium save menu](docs/allium-menu.png) |
+
+On a Retroid Pocket Nova running Android 13, both profiles loaded Spark Garden from the same SD2. In each program, Back opened the menu. Saving, moving and loading restored a byte-identical frame. Each program uses its own state format and folders. Allium uses its original launcher and core script. The host supplies a rotated framebuffer, software blits, audio and Linux input events. Back sends the Start + Select shortcut inside this RetroArch build. The stock power daemon, overclock controls and board services are outside this profile.
+
+## KNULLI on RG35XX-H
+
+Flash Supernova and ROCKNIX first. Download all three RG35XX-H Gladiator II archive parts to one folder and extract the first part with 7-Zip. Select the resulting `.img.gz` in **Cards → Flash image → KNULLI** with 4 GB free. Attach a games card before powering on.
+
+![KNULLI EmulationStation on Pocket Nova](docs/knulli.png)
+
+The host extracts the image's EmulationStation, theme, RetroArch and selected cores. It uses the ROCKNIX loader and software graphics libraries in place of the board's Mali stack. A launch script connects EmulationStation to the included RetroArch. The full Batocera configuration generator and hardware services are unavailable. The software renderer can make transitions slow.
 
 ## Trying ROCKNIX
 
@@ -93,7 +114,7 @@ The Retroid Pocket Nova retained separate [portrait](docs/arrange-portrait.png) 
 
 The [Flip](docs/my355.png) and [RGB30](docs/rgb30.png) versions of MinUI loaded a shared Gambatte slot in both directions, including the preview. A second games-card backup and restore verified that the slot, metadata and screenshot survived. The Flip uses SDL keyboard events. The RGB30 reads Linux input events from an app-local adapter. Its binaries declare a Rockchip RGA dependency without importing RGA functions. The adapter occupies that library slot and SDL performs the drawing. Both use a timed callback to deliver legacy SDL stereo samples. No Rockchip CPU or graphics chip is emulated.
 
-The MinUI Miyoo Mini and A30 builds are ARM32 and cannot run on this ARM64-only test device. The Flip profile is for the RK3566 model. Onion, Allium, KNULLI, ArkOS and Batocera remain reference links.
+The ARM64-only Pocket FIT Elite cannot run the A30 or Allium profiles. The Flip profile is for the RK3566 model. MinUI on Miyoo Mini, Onion, ArkOS and standalone Batocera remain unverified.
 
 On a Pocket FIT Elite running Android 16, the image picker completed installation, Back opened muOS help and Applications opened the native list. Spark Garden ran via the card's Gambatte core and Pickles. Moving after quicksave and quickloading reproduced the saved screenshot byte for byte. Live suspend and resume preserved the running game. PortMaster downloaded its catalogue and [installed 2048](docs/install.png). Its own shell script launched [RetroArch 1.22.2](docs/quick-menu.png) with the downloaded ARM64 core. Movement, scoring, exit and relaunch worked.
 
@@ -103,9 +124,11 @@ The same SD2 carried Spark Garden and a Pickles quicksave from the SP to the H. 
 
 NextUI uses software SDL with simplified blending. The H700 adapter displays Minarch's uploaded RGBA frames directly, bypassing shader passes. Shader effects, overlays, hardware mixer controls and native GLES rendering are unavailable. This path was tested with the Game Boy core only. The ARM64 restriction applies to the handheld software. ROMs still use the firmware's emulators.
 
-Board telemetry, hardware brightness, Bluetooth, system updates and power operations are unsupported. Battery can show 0%. OpenGL ports, ARM32 software, other cores and hardware, ZIP autoinstall and audio fidelity are unverified. The optional OpenGL splash fails on the software backend. Use the host menu to exit. No affiliation with the projects or device vendors.
+muOS reads Android battery status. Other board telemetry, hardware brightness, Bluetooth, system updates and power operations are unsupported. OpenGL ports, other cores and hardware, ZIP autoinstall and audio fidelity are unverified. The optional OpenGL splash fails on the software backend. Use the host menu to exit. No affiliation with the projects or device vendors.
 
 ## Build
+
+For a Linux host check of the Mini adapter, run `gcc -O2 tests/mini.c -ldl -o /tmp/chameleon-mini-test && /tmp/chameleon-mini-test`. It covers framebuffer rotation and scaling, memory bounds, Back and stereo sample conversion. The Android build runs `armhf.sh` with the Linux NDK and checksum-pinned Ubuntu cross headers. The 32-bit PRoot loader uses the same source revision as the 64-bit loader.
 
 ### ROCKNIX disk reader host test
 
@@ -118,7 +141,7 @@ java -cp out/rocktest io.github.jsonderulo.chameleonland.CheckRock /path/to/ROCK
 unsquashfs -s out/rocktest/SYSTEM
 ```
 
-### KNULLI disk reader (host test only)
+### KNULLI disk reader host test
 
 Download all three RG35XX-H 7z volumes from [Gladiator II](https://github.com/knulli-cfw/distribution/releases/tag/20250813). Extract the first volume with 7-Zip alongside the others to get the compressed SD image. After compiling CheckRock as above, run
 
@@ -127,7 +150,7 @@ java -cp out/rocktest io.github.jsonderulo.chameleonland.CheckRock knulli-h700-r
 unsquashfs -s out/rocktest/BATOCERA
 ```
 
-The reader verifies the original image hash, selects GPT partition 3 and follows the FAT directory to `boot/batocera`. The extracted SquashFS payload measured 2,111,131,648 bytes with SHA-256 `a9e059e06bdf37dbc6b364bfc8ac5489092b2fd86dc85a832d25ef626dc17873`. Its EmulationStation and RetroArch binaries are ARM64. Android launch support is pending.
+The reader verifies the original image hash, selects GPT partition 3 and follows the FAT directory to `boot/batocera`. The extracted SquashFS payload measured 2,111,131,648 bytes with SHA-256 `a9e059e06bdf37dbc6b364bfc8ac5489092b2fd86dc85a832d25ef626dc17873`. Its EmulationStation and RetroArch binaries are ARM64.
 
 The reader checks the GPT, FAT32 geometry, contiguous file chain, SquashFS magic and release SHA-256. The test extraction was 1,443,495,936 bytes. Its MD5 matched the card's SYSTEM.MD5 (`eafac6ded2784ce9f6c4152d7d28e577`). A truncated download left no partial payload and a pre-existing output was refused.
 

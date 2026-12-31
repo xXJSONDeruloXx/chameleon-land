@@ -62,7 +62,11 @@ public class Player extends Activity {
         shelf.display(this,screen,unit);immersive();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("instance","Session controls",NotificationManager.IMPORTANCE_LOW));
-        if(local("root").isDirectory())worker.execute(this::boot);
+        if(local("root").isDirectory()){
+            Intent initial=registerReceiver(powerStatus,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            listening=true;
+            worker.execute(()->{publishBattery(initial);boot();});
+        }
         else finish();
     }
     void position(){
@@ -93,10 +97,47 @@ public class Player extends Activity {
             }catch(Exception e){toast(e.getMessage());}
         });
     }
+    boolean listening;
+    final BroadcastReceiver powerStatus=new BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent intent){
+            if(!closed&&!isInitialStickyBroadcast())worker.execute(()->publishBattery(intent));
+        }
+    };
+    void publishBattery(Intent status){
+        BatteryManager battery=getSystemService(BatteryManager.class);
+        int level=battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        if(level<0||level>100)return;
+        String charging=battery.isCharging()?"1":"0";
+        int mv=status==null?0:status.getIntExtra(BatteryManager.EXTRA_VOLTAGE,0);
+        try{
+            for(String path:new String[]{"axp2202-battery","battery"}){
+                String dir="sys/class/power_supply/"+path;
+                batteryFile(dir,"capacity",String.valueOf(level));
+                batteryFile(dir,"status",charging.equals("1")?"Charging":"Discharging");
+                if(mv>0)batteryFile(dir,"voltage_now",String.valueOf(mv*1000L));
+            }
+            if(!Overlay.supported(system)){
+                batteryFile("run/muos/battery","capacity",String.valueOf(level));
+                batteryFile("run/muos/battery","charging",charging);
+                if(mv>0)batteryFile("run/muos/battery","voltage",String.valueOf(mv));
+            }
+            batteryFile("sys/class/power_supply/axp2202-usb","online",charging);
+            if(Overlay.ALLIUM.equals(system))batteryFile("sys/class/gpio/gpio59","value",charging);
+        }catch(IOException e){android.util.Log.w("Chameleon","Battery update failed",e);}
+    }
+    void batteryFile(String path,String key,String value)throws IOException{
+        File dir=local("root/"+path);
+        dir.mkdirs();
+        File temp=File.createTempFile("power-",".tmp",dir);
+        try{
+            Files.write(temp.toPath(),(value+"\n").getBytes());
+            Files.move(temp.toPath(),new File(dir,key).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+        }finally{temp.delete();}
+    }
     void boot(){
         try{
             message("Starting "+Overlay.title(system));
-            for(String asset:new String[]{"panel.so","boot.sh","sdl2.so","h700.so","rgb30.so"})try(InputStream p=getAssets().open(asset)){
+            for(String asset:new String[]{"panel.so","boot.sh","sdl2.so","sdl32.so","miyoo.so","h700.so","rgb30.so"})try(InputStream p=getAssets().open(asset)){
                 Files.copy(p,local("root/"+asset).toPath(),StandardCopyOption.REPLACE_EXISTING);
             }
             try(RandomAccessFile f=new RandomAccessFile(local("root/run/panel"),"rw")){
@@ -106,26 +147,19 @@ public class Player extends Activity {
             String lib=getApplicationInfo().nativeLibraryDir+"/";
             File fb=local("root/dev/fb0");
             Files.deleteIfExists(fb.toPath());
-            fb.mkdir();
+            boolean mini=Overlay.ALLIUM.equals(system);
+            if(mini){
+                try(RandomAccessFile file=new RandomAccessFile(fb,"rw")){file.setLength(640*480*4*3);}
+            }else fb.mkdir();
             android.net.ConnectivityManager cm=getSystemService(android.net.ConnectivityManager.class);
             android.net.LinkProperties network=cm.getLinkProperties(cm.getActiveNetwork());
             StringBuilder dns=new StringBuilder();
             if(network!=null)for(java.net.InetAddress addr:network.getDnsServers())dns.append("nameserver ").append(addr.getHostAddress()).append("\n");
             Files.write(local("root/tmp/resolv.conf").toPath(),dns.toString().getBytes());
-            android.os.BatteryManager battery=getSystemService(android.os.BatteryManager.class);
-            int level=battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
-            if(level>=0&&level<=100){
-                for(String path:new String[]{"axp2202-battery","battery"}){
-                    File supply=local("root/sys/class/power_supply/"+path);
-                    supply.mkdirs();
-                    Files.write(new File(supply,"capacity").toPath(),(level+"\n").getBytes());
-                    Files.write(new File(supply,"status").toPath(),(battery.isCharging()?"Charging\n":"Discharging\n").getBytes());
-                }
-            }
             if(system.equals(Overlay.NEXT))local("root/sys/class/net/wlan0").mkdirs();
             ProcessBuilder pb=new ProcessBuilder(lib+"libsupervise.so",lib+"libproot.so","-r",local("root").getPath(),"-w","/","-b","/proc","-b","/dev/null","-b","/dev/urandom","-b","/dev/zero","/bin/sh","-c",
                 "exec /bin/sh /boot.sh");
-            pb.command().addAll(6,Arrays.asList("-b",local("root/usr/lib/libSDL2-2.0.so.0.3200.10").getPath()+":/usr/lib/libSDL2-2.0.so.0.2800.5"));
+            if(!Overlay.station(system))pb.command().addAll(6,Arrays.asList("-b",local("root/usr/lib/libSDL2-2.0.so.0.3200.10").getPath()+":/usr/lib/libSDL2-2.0.so.0.2800.5"));
             boolean spruce=system.equals(Overlay.SPRUCE);
             if(spruce){
                 Files.write(local("root/run/cpuinfo").toPath(),"CPU part : 0xd05\n".getBytes());
@@ -139,9 +173,13 @@ public class Player extends Activity {
                     File libdir=new File(games,"ROMS/"+dirs[1]);libdir.mkdirs();
                     pb.command().addAll(6,Arrays.asList("-b",libdir.getPath()+":/"+media+"/"+Overlay.romPath(system,dirs)));
                 }
-                if(system.equals(Overlay.ROCK)&&shelf.pref.getBoolean(card+".saves",false)){
+                if(mini&&shelf.pref.getBoolean(card+".saves",false)){
+                    File shared=new File(games,"States/Allium/CurrentProfile");
+                    shared.mkdirs();
+                    pb.command().addAll(6,Arrays.asList("-b",shared.getPath()+":/"+media+"/Saves/CurrentProfile"));
+                }else if(Overlay.station(system)&&shelf.pref.getBoolean(card+".saves",false)){
                     for(String part:new String[]{"saves","savestates"}){
-                        File shared=new File(games,"States/ROCKNIX/"+part);
+                        File shared=new File(games,"States/"+Overlay.title(system)+"/"+part);
                         shared.mkdirs();
                         pb.command().addAll(6,Arrays.asList("-b",shared.getPath()+":/"+media+"/"+part));
                     }
@@ -183,6 +221,11 @@ public class Player extends Activity {
             env.put("PATH","/system/bin");env.put("TMPDIR","/tmp");
             env.put("TZ",TimeZone.getDefault().getID());
             if(Overlay.supported(system))env.put("CHAMELEON",Overlay.platform(system));
+            if(Overlay.needs32(system)){
+                env.put("PROOT_LOADER_32",lib+"libproot-loader32.so");
+                env.put(mini?"MINI_INPUT":"A30_INPUT","1");
+            }
+            if(Overlay.KNULLI.equals(system))env.put("LD_LIBRARY_PATH","/compat:/lib:/usr/lib");
             if(spruce)env.put("SPRUCE_INPUT","1");
             guest=pb.directory(home).redirectErrorStream(true).redirectOutput(local("boot.log")).start();
             if(closed||isDestroyed()){guest.destroy();return;}
@@ -316,6 +359,7 @@ public class Player extends Activity {
     @Override public void onStop(){background=true;pause();super.onStop();}
     @Override public void onDestroy(){
         closed=true;
+        if(listening)unregisterReceiver(powerStatus);
         if(bus!=null)bus.putInt(12,1);
         if(active.get()==this){active.clear();getSystemService(NotificationManager.class).cancel(1);}
         worker.shutdown();super.onDestroy();

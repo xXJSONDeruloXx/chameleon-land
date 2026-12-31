@@ -118,7 +118,11 @@ static void inject(void){
         int i=__builtin_ctz(edges);edges&=edges-1;
         unsigned down=(mask>>i)&1;
         unsigned event[16]={down?0x300:0x301,0,1,down,scans[i],codes[i]};
-        if(rock_es){
+        if(rock_es==2){
+            static const unsigned map[]={40,46,42,44,82,81,80,79,41,45,20,26,6,25,44,42};
+            static const unsigned sym[]={13,61,8,32,0x40000052,0x40000051,0x40000050,0x4000004f,27,45,113,119,99,118,32,8};
+            event[4]=map[i];event[5]=sym[i];
+        }else if(rock_es){
             static const unsigned map[]={29,4,229,40,82,81,80,79,27,22,20,26,6,25,58,42};
             event[4]=map[i];
             event[5]=i==2?0x400000e5:i==11?119:codes[i==0?8:i==8?0:i==1?9:i==9?1:i];
@@ -143,6 +147,11 @@ static void inject(void){
 static void pump_keys(void){pump();inject();}
 static int events(void *ev,int n,int a,unsigned min,unsigned max){if(a!=0)inject();return peep(ev,n,a,min,max);}
 static int next_key(void *ev){inject();return poll_event(ev);}
+static int (*timed_event)(void *,int);
+static int next_timed(void *ev,int timeout){
+    inject();
+    return timed_event(ev,timeout<0||timeout>16?16:timeout);
+}
 static const unsigned char *keyboard(int *n){inject();if(n)*n=512;return keys;}
 static int display(int id,int *m){int rc=mode(id,m);if(!rc){m[1]=640;m[2]=480;}return rc;}
 static void *create_window(const char *name,int x,int y,int w,int h,unsigned flags){
@@ -192,7 +201,7 @@ static void rock_frame(void *window){
 }
 int SDL_DYNAPI_entry(unsigned version,void **table,unsigned size){
     const char *platform=getenv("CHAMELEON");
-    if(platform)frontend=!strcmp(platform,"h700")?2:!strcmp(platform,"my355")?3:!strcmp(platform,"rgb30")?4:1;
+    if(platform)frontend=!strcmp(platform,"h700")?2:!strcmp(platform,"my355")?3:(!strcmp(platform,"rgb30")||!strcmp(platform,"my282"))?4:1;
     if(frontend){setenv("SDL_VIDEODRIVER","dummy",1);setenv("SDL_AUDIODRIVER","dummy",1);}
     void *sdl=dlopen("libSDL2-2.0.so.0",RTLD_NOW|RTLD_LOCAL);
     int (*fill)(unsigned,void**,unsigned)=sdl?dlsym(sdl,"SDL_DYNAPI_entry"):NULL;
@@ -220,7 +229,8 @@ int SDL_DYNAPI_entry(unsigned version,void **table,unsigned size){
     table[75]=pump_keys;table[76]=events;table[81]=next_key;table[176]=keyboard;
     rock_game=getenv("ROCK_GAME")!=NULL;
     if(!strcmp(program_invocation_short_name,"emulationstation")&&size>=524*sizeof(void*)){
-        rock_es=1;
+        rock_es=getenv("KNULLI_INPUT")?2:1;
+        if(rock_es==2){timed_event=table[83];table[83]=next_timed;}
         pixels=dlsym(RTLD_DEFAULT,"glReadPixels");
         rock_swap=table[522];table[522]=rock_frame;
         return 0;

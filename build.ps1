@@ -26,6 +26,7 @@ try {
     Copy-Item boot.sh out/system/
     Copy-Item profiles.txt out/system/
     wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 sdl2.c -o out/system/sdl2.so -ldl
+    wsl bash armhf.sh
     javac --release 11 -encoding UTF-8 -classpath "$jar;out/xz.jar" -d out/imageclasses Player.java Card.java Bench.java Deck.java Shelf.java Overlay.java RockDisk.java PadEditor.java
     & "$tools\d8.bat" --release --min-api 28 --lib $jar --output out out/xz.jar (Get-ChildItem out/imageclasses -Recurse -Filter '*.class').FullName
     $flags=@()
@@ -33,7 +34,7 @@ try {
     & "$tools\aapt.exe" package -f @flags -M AndroidManifest.xml -S res -I $jar -A out/system -F out/base.apk
     Push-Location out
     try {
-        & "$tools\aapt.exe" add base.apk classes.dex lib/arm64-v8a/libsupervise.so lib/arm64-v8a/libproot.so lib/arm64-v8a/libproot-loader.so
+        & "$tools\aapt.exe" add base.apk classes.dex lib/arm64-v8a/libsupervise.so lib/arm64-v8a/libproot.so lib/arm64-v8a/libproot-loader.so lib/arm64-v8a/libproot-loader32.so
         & "$tools\zipalign.exe" -f -P 16 4 base.apk aligned.apk
         & "$tools\apksigner.bat" sign --ks "$keys\release.jks" --ks-pass env:CHAM_STORE --out chameleon-land.apk aligned.apk
         & "$tools\apksigner.bat" verify --print-certs chameleon-land.apk

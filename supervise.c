@@ -7,6 +7,28 @@
 #include <stdlib.h>
 #include <linux/input.h>
 #include <sys/time.h>
+#include <string.h>
+#include "audio.h"
+static void miyoo_input(unsigned mask,int mini){
+    static int fd=-1;
+    static unsigned held;
+    static const unsigned codes[]={29,56,97,28,103,108,105,106,57,42,18,20,15,14,1};
+    if(fd<0)fd=open(mini?"root/dev/input/event0":"root/dev/input/event3",O_RDWR|O_NONBLOCK|O_CLOEXEC);
+    if(fd<0)return;
+    unsigned edges=(mask^held)&32767;
+    while(edges){
+        int i=__builtin_ctz(edges);edges&=edges-1;
+        struct timeval tv;
+        gettimeofday(&tv,NULL);
+        // MinUI for A30 reads the 32-bit Linux input_event ABI.
+        struct {int sec,usec;unsigned short type,code;int value;} event={tv.tv_sec,tv.tv_usec,EV_KEY,codes[i],(mask>>i)&1};
+        if(write(fd,&event,sizeof(event))==sizeof(event)){
+            held^=1<<i;
+            if(mini){event.type=EV_SYN;event.code=SYN_REPORT;event.value=0;write(fd,&event,sizeof(event));}
+        }
+        else{close(fd);fd=-1;held=0;break;}
+    }
+}
 static void flip_input(unsigned mask){
     static int fd=-1;
     static unsigned held;
@@ -32,7 +54,7 @@ int main(int argc,char **argv){
     if(argc<3||getppid()==1)return 1;
     int fd=open("root/run/panel",O_RDWR);
     if(fd<0)return 2;
-    volatile unsigned *bus=mmap(NULL,4096,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
+    volatile unsigned *bus=mmap(NULL,SHARED_SIZE,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
     close(fd);
     if(bus==MAP_FAILED)return 3;
     pid_t child=fork();
@@ -44,7 +66,17 @@ int main(int argc,char **argv){
     }
     int paused=0,status=0;
     int flip=getenv("SPRUCE_INPUT")!=NULL;
-    if(flip)signal(SIGPIPE,SIG_IGN);
+    int a30=getenv("A30_INPUT")!=NULL;
+    int mini=getenv("MINI_INPUT")!=NULL;
+    unsigned *fb=MAP_FAILED;
+    if(mini){
+        int display=open("root/dev/fb0",O_RDONLY|O_CLOEXEC);
+        if(display>=0){
+            fb=mmap(NULL,640*480*4*3,PROT_READ,MAP_SHARED,display,0);
+            close(display);
+        }
+    }
+    if(flip||a30||mini)signal(SIGPIPE,SIG_IGN);
     while(!leaving&&!bus[3]){
         if(waitpid(child,&status,WNOHANG)==child)break;
         if(paused!=bus[2]){
@@ -52,7 +84,22 @@ int main(int argc,char **argv){
             kill(-child,paused?SIGSTOP:SIGCONT);
         }
         if(flip)flip_input(bus[20]?0:bus[4]);
-        usleep(flip?8000:25000);
+        if(a30||mini)miyoo_input(mini&&bus[23]?0:bus[4],mini);
+        if(!paused&&fb!=MAP_FAILED){
+            // The Mini panel is mounted upside down.
+            static unsigned previous[640*480];
+            unsigned offset=bus[22];
+            unsigned *page=fb+(offset<=960?offset*640:0);
+            if(memcmp(previous,page,sizeof(previous))){
+                memcpy(previous,page,sizeof(previous));
+                __atomic_add_fetch(bus+9,1,__ATOMIC_SEQ_CST);
+                for(int i=0;i<640*480;i++)bus[1024+i]=previous[640*480-1-i]|0xff000000;
+                bus[5]=640;bus[6]=480;
+                __atomic_add_fetch(bus+9,1,__ATOMIC_RELEASE);
+                __atomic_add_fetch(bus,1,__ATOMIC_RELEASE);
+            }
+        }
+        usleep(flip||a30?8000:mini&&!paused?16000:25000);
     }
     kill(-child,SIGKILL);
     waitpid(child,NULL,0);

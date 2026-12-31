@@ -1,7 +1,11 @@
 #!/bin/sh
 export PATH=/bin:/usr/bin:/sbin:/usr/sbin HOME=/root XDG_RUNTIME_DIR=/run
 echo /panel.so >/etc/ld.so.preload
-export LD_LIBRARY_PATH=/opt/muos/frontend/lib:/usr/lib:/lib
+if [ "$CHAMELEON" = knulli ]; then
+    export LD_LIBRARY_PATH=/compat:/lib:/usr/lib:/usr/lib/pulseaudio
+else
+    export LD_LIBRARY_PATH=/opt/muos/frontend/lib:/usr/lib:/lib
+fi
 export SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy SDL_RENDER_DRIVER=software
 export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 export SDL_DYNAMIC_API=/sdl2.so
@@ -32,11 +36,24 @@ CFG
         cp /tmp/retro.cfg "$RA_CONF"
 }
 ln -sfn /proc/self/fd /dev/fd
-if [ "$CHAMELEON" = rocknix ]; then
-    unset CHAMELEON
+if [ "$CHAMELEON" = rocknix ] || [ "$CHAMELEON" = knulli ]; then
     : >/etc/ld.so.preload
-    export HOME=/storage XDG_CONFIG_HOME=/storage/.config LD_LIBRARY_PATH=/usr/lib:/lib:/usr/lib/pulseaudio
     export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe EGL_PLATFORM=surfaceless SDL_VIDEODRIVER=offscreen
+    if [ "$CHAMELEON" = knulli ]; then
+        export HOME=/userdata/system XDG_CONFIG_HOME=/userdata/system/configs KNULLI_INPUT=1
+        ES=$XDG_CONFIG_HOME/emulationstation
+        mkdir -p "$ES" /userdata/roms/bios /storage/.config/retroarch /userdata/saves /userdata/system/logs
+        [ -e "$HOME/batocera.conf" ] || cp /usr/share/batocera/datainit/system/batocera.conf "$HOME/"
+        [ -e "$ES/es_settings.cfg" ] || cp /usr/share/batocera/datainit/system/configs/emulationstation/es_settings.cfg "$ES/"
+        [ -e "$ES/es_input.cfg" ] || cp /usr/share/emulationstation/es_input.cfg "$ES/"
+        ln -sfn "$ES" "$HOME/.emulationstation"
+        SYS=/usr/share/emulationstation/es_systems.cfg
+        [ -e "$SYS.orig" ] || cp "$SYS" "$SYS.orig"
+        sed 's|emulatorlauncher .*</command>|/bin/sh /tmp/launch.sh %ROM% %SYSTEM%</command>|' "$SYS.orig" >"$SYS"
+        RA_CONF=/storage/.config/retroarch/retroarch.cfg
+        [ -e "$RA_CONF" ] || cp /etc/retroarch.cfg "$RA_CONF"
+    else
+    export HOME=/storage XDG_CONFIG_HOME=/storage/.config LD_LIBRARY_PATH=/usr/lib:/lib:/usr/lib/pulseaudio
     ES=$XDG_CONFIG_HOME/emulationstation
     mkdir -p "$ES" "$XDG_CONFIG_HOME/retroarch" "$XDG_CONFIG_HOME/system/configs" /storage/roms/bios
     [ -e "$XDG_CONFIG_HOME/system/configs/system.cfg" ] || touch "$XDG_CONFIG_HOME/system/configs/system.cfg"
@@ -50,6 +67,8 @@ if [ "$CHAMELEON" = rocknix ]; then
     sed 's|/usr/bin/runemu.sh .*</command>|/bin/sh /tmp/launch.sh %ROM% %SYSTEM%</command>|' /usr/config/emulationstation/es_systems.cfg >"$ES/es_systems.cfg"
     RA_CONF=$XDG_CONFIG_HOME/retroarch/retroarch.cfg
     [ -e "$RA_CONF" ] || cp /usr/config/retroarch/retroarch.cfg "$RA_CONF"
+    fi
+    unset CHAMELEON
     setup_sdl
     cat >/tmp/launch.sh <<'GAME'
 case "$2" in
@@ -57,7 +76,7 @@ case "$2" in
     gba) core=mgba ;;
     nes) core=fceumm ;;
     snes) core=snes9x ;;
-    megadrive) core=genesis_plus_gx ;;
+    megadrive) if [ "$KNULLI_INPUT" = 1 ]; then core=genesisplusgx; else core=genesis_plus_gx; fi ;;
     psx) core=pcsx_rearmed ;;
     *) exit 1 ;;
 esac
@@ -69,10 +88,46 @@ savefiles_in_content_dir = "false"
 savestate_directory = "/storage/roms/savestates"
 system_directory = "/storage/roms/bios"
 config_save_on_exit = "false"
+quick_menu_show_save_load_state = "true"
+quick_menu_show_savestate_submenu = "true"
 CFG
+if [ "$KNULLI_INPUT" = 1 ]; then
+    sed -i 's|/storage/roms/|/userdata/roms/|g' /tmp/extra.cfg
+    echo 'libretro_info_path = "/usr/share/libretro/info"' >>/tmp/extra.cfg
+    echo 'cheevos_hardcore_mode_enable = "false"' >>/tmp/extra.cfg
+    echo 'core_info_savestate_bypass = "true"' >>/tmp/extra.cfg
+fi
 exec /usr/bin/retroarch -v -c /storage/.config/retroarch/retroarch.cfg --appendconfig /tmp/extra.cfg -L "/usr/lib/libretro/${core}_libretro.so" "$1" >/tmp/game.log 2>&1
 GAME
     exec /usr/bin/emulationstation --windowed --resolution 640 480 --no-splash
+fi
+if [ "$CHAMELEON" = allium ]; then
+        SD=/mnt/SDCARD
+        unset CHAMELEON SDL_DYNAMIC_API SDL_VIDEODRIVER SDL_AUDIODRIVER
+        : >/etc/ld.so.preload
+        export ROOT=$SD MODEL=283 HOME=$SD RUST_LOG=info
+        export PATH="$SD/.tmp_update/bin:$PATH"
+        export LD_LIBRARY_PATH=$SD/.tmp_update/lib:/usr/lib32:/lib:/usr/lib
+        for lib in mi_sys mi_gfx mi_ao mi_common cam_os_wrapper padsp; do
+            ln -sf /miyoo.so "/usr/lib32/lib$lib.so"
+        done
+        mkdir -p /sys/class/gpio/gpio59
+        touch /sys/class/gpio/export /sys/class/gpio/gpio59/direction /dev/sar
+        mkdir -p /sys/class/pwm/pwmchip0/pwm0
+        echo 6 >/sys/class/pwm/pwmchip0/pwm0/duty_cycle
+        [ -p /dev/input/event0 ] || mkfifo /dev/input/event0
+        cd "$SD" || exit 2
+        for migration in .allium/migrations/0000-* .allium/migrations/0001-*; do
+            if [ -e "$migration/run.sh" ] && [ ! -e "$migration/.done" ]; then
+                "$migration/run.sh" >"$migration/run.log" 2>&1 && touch "$migration/.done"
+            fi
+        done
+        cfg=RetroArch/.retroarch/retroarch.cfg
+        grep -q '^audio_driver =' "$cfg" || echo 'audio_driver = "audioio"' >>"$cfg"
+        grep -q '^input_menu_toggle_gamepad_combo =' "$cfg" || echo 'input_menu_toggle_gamepad_combo = "4"' >>"$cfg"
+        grep -q '^network_cmd_enable =' "$cfg" || echo 'network_cmd_enable = "false"' >>"$cfg"
+        while LD_PRELOAD=/miyoo.so .allium/bin/allium-launcher; do sleep .3; done
+        exit 1
 fi
 if [ "$CHAMELEON" = spruce ]; then
     unset CHAMELEON
@@ -103,6 +158,17 @@ if [ "$CHAMELEON" = spruce ]; then
 fi
 if [ -n "$CHAMELEON" ]; then
     SD=/mnt/SDCARD
+    if [ "$CHAMELEON" = my282 ]; then
+        : >/etc/ld.so.preload
+        export SDL_DYNAMIC_API=/sdl32.so LD_LIBRARY_PATH=/usr/lib32:/lib:/usr/lib
+        mkdir -p /sys/class/power_supply/usb
+        ln -sfn /sys/class/power_supply/axp2202-usb/online /sys/class/power_supply/usb/online
+        for i in 0 3; do [ -p /dev/input/event$i ] || mkfifo /dev/input/event$i; done
+        cd "$SD/.system/my282/paks/MinUI.pak" || exit 2
+        # Keep the image launch loop and omit the board clock, network and power commands.
+        sed '/^reclock()/,/^keymon[.]elf/d; /^[[:space:]]*reclock$/d; /^shutdown$/d' ./launch.sh >./android.sh || exit 2
+        exec /bin/sh ./android.sh
+    fi
     if [ "$CHAMELEON" = rgb30 ]; then
         SD=/storage/roms
         # Both RGB30 executables list RGA but import no RGA symbols. SDL supplies video.
