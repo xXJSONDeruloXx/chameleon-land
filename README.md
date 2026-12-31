@@ -1,6 +1,6 @@
 # chameleon-land
 
-Build a shelf of virtual handhelds on ARM64 Android. Flash an official muOS SD image, add a games card and run the firmware's own programs. Switch between muOS, MinUI, NextUI, spruceOS, ROCKNIX, KNULLI and Allium from the workbench.
+Build a shelf of virtual handhelds on ARM64 Android. Flash an official muOS SD image, add a games card and run the firmware's own programs. Switch between system cards from the workbench. Android provides the kernel. The app runs selected ARM programs natively and adapts the hardware interfaces they use.
 
 | Switch handhelds | Pick a default games card | Play |
 |---|---|---|
@@ -12,7 +12,7 @@ Tap the handheld name to switch builds. Tap its picture to edit it. Each build r
 
 Insert SD2 before flashing to give new cards a default library. A system card with its own SD2 choice keeps that choice. When upgrading from earlier previews, standalone system cards get their own handheld with their previous control and display settings.
 
-| Firmware | Source to select | Tested on Pocket FIT Elite unless marked Nova |
+| Firmware | Source to select | Tested on Pocket FIT Elite unless marked Nova or Thor |
 |---|---|---|
 | muOS | [Supernova 2612 Full R2](https://github.com/MustardOS/release/releases/tag/2612_SUPERNOVA_FULL_R2) compressed SD image | RG35XX-H and RG35XX-SP. Eight other [H700 image digests](profiles.txt) are experimental. |
 | MinUI | [20251127-1 base ZIP](https://github.com/shauninman/MinUI/releases/tag/v20251127-1) | TrimUI Smart Pro, Miyoo Flip (my355) and Powkiddy RGB30. ARM64 menus, Minarch and Gambatte |
@@ -22,6 +22,8 @@ Insert SD2 before flashing to give new cards a default library. A system card wi
 | MinUI | [20251127-1 base ZIP](https://github.com/shauninman/MinUI/releases/tag/v20251127-1) | Nova · Miyoo A30 (my282), ARM32 MinUI, Minarch and Gambatte |
 | Allium | [1.0.2 ARMv7 ZIP](https://github.com/goweiwen/Allium/releases/tag/v1.0.2) | Nova · Miyoo Mini, Allium launcher, RetroArch and Gambatte |
 | KNULLI | [Gladiator II RG35XX-H](https://github.com/knulli-cfw/distribution/releases/tag/20250813) | Nova · EmulationStation, RetroArch and Gambatte |
+| ArkOS | [RGB30 v2.0 02092025](https://github.com/christianhaitian/arkos/wiki) | Thor · EmulationStation, RetroArch and Gambatte |
+| Batocera | [44 RG35XX-H 20261116](https://batocera.org/download) | Nova · EmulationStation, RetroArch and Gambatte |
 
 The ZIP releases are SD file sets. Install a Supernova card first. Each ZIP installation copies Linux libraries and tools from that card, then runs the selected platform's original launch script and executables. It does not boot a stock TrimUI or Anbernic system. Allow 1.3 GB free per ZIP installation. Only the listed release files pass verification. **Firmware** also links to upstream projects and setup guides. Those listings include devices with no runtime support here.
 
@@ -30,11 +32,13 @@ The ZIP releases are SD file sets. Install a Supernova card first. Each ZIP inst
 ## First boot
 
 1. Install [the preview APK](https://github.com/xXJSONDeruloXx/chameleon-land/releases). Use an ARM64 device with at least 8.2 GB free in addition to your download.
-2. Download [MustardOS_Anbernic-RG35XX-H_2612_979c89724.img.xz](https://github.com/MustardOS/release/releases/download/2612_SUPERNOVA_FULL_R2/MustardOS_Anbernic-RG35XX-H_2612_979c89724.img.xz) from [MustardOS](https://github.com/MustardOS/release/releases/tag/2612_SUPERNOVA_FULL_R2). Keep it compressed.
-3. Choose **Flash a system card → muOS → RG35XX-H → Choose image**. Keep the app open while it verifies the file, extracts ROOTFS and prepares the writable card. The original stays untouched. Select **Power on**. A v0.1 installation becomes the first card automatically.
+2. Choose **Firmware → Choose firmware → muOS → RG35XX-H → Flash online**. If you have the [original compressed image](https://github.com/MustardOS/release/releases/tag/2612_SUPERNOVA_FULL_R2), use **Choose file** instead.
+3. Keep the app open while it verifies the image, extracts ROOTFS and prepares the writable card. The original stays untouched. Select **Power on**. A v0.1 installation becomes the first card automatically.
 4. Allow notifications for session controls. D-pad or left stick navigates, A selects, B returns, and Android Back sends Function. Swipe to move, tap to select, tap the left edge to go back, or hold for host controls. L1 + R1 also opens host controls.
 
 **Only install trusted software.** Ports run native code with the app's access to its files and network. PRoot provides path translation and is not a security boundary. The app does not request root. Uninstalling or clearing app data removes the installed card and saves.
+
+Online flashing streams the release directly into the installer. Cancel discards the new card when the installer reaches a cancellation point. Interrupted downloads start over. The upstream links in **Firmware** follow new releases, while the installer verifies a specific compressed file for each device. If a host changes or removes a file, use a local copy of the listed version. KNULLI needs manual multipart extraction.
 
 ## Miyoo A30 and Mini
 
@@ -45,6 +49,22 @@ Use an ARM64 Android device with native 32-bit ARM support. Flash Supernova, the
 | ![Minarch save menu](docs/a30-menu.png) | ![Original Allium launcher](docs/allium.png) | ![Allium save menu](docs/allium-menu.png) |
 
 On a Retroid Pocket Nova running Android 13, both profiles loaded Spark Garden from the same SD2. In each program, Back opened the menu. Saving, moving and loading restored a byte-identical frame. Each program uses its own state format and folders. Allium uses its original launcher and core script. The host supplies a rotated framebuffer, software blits, audio and Linux input events. Back sends the Start + Select shortcut inside this RetroArch build. The stock power daemon, overclock controls and board services are outside this profile.
+
+## ArkOS on Powkiddy RGB30
+
+Flash Supernova and ROCKNIX first. Choose **Cards → Flash a system card → ArkOS**. Use `ArkOS_RGB30_v2.0_02092025.img.xz` and allow 1.6 GB free. Insert SD2 with a Game Boy ROM before powering on. Press A to open Game Boy, A to launch and Back to open RetroArch. Shared states live under `States/ArkOS`.
+
+On AYN Thor, the original EmulationStation showed the Sagabox theme and found the same Spark Garden ROM used on Supernova. The image’s RetroArch loaded Gambatte. A move changed the screen and loading slot 0 restored a byte-identical screenshot. The host supplies ROCKNIX software graphics and a launch script. A compatibility library selects EmulationStation’s own executable path fallback under PRoot. Board settings, system updates, other launch scripts and the full emulator selection are unavailable.
+
+## Batocera 44 on RG35XX-H
+
+Flash Supernova and ROCKNIX first. Choose **Cards → Flash a system card → Batocera** and allow 4 GB free. Use **Flash online** or select `batocera-h700-anbernic-rg35xx-h-44-20261116.img.gz`. Insert a games card with a Game Boy ROM and power on. The host connects the original Carbon menu to the image's RetroArch and six cores. Only Game Boy gameplay was tested. Shared states live under `States/Batocera`. The same graphics and hardware limits as KNULLI apply.
+
+| ArkOS on AYN Thor | Batocera on Retroid Pocket Nova |
+|---|---|
+| ![ArkOS game list](docs/arkos.png) | ![Batocera Carbon](docs/batocera.png) |
+
+The Nova flashed Batocera online. The Thor imported ArkOS from local storage twice. On both devices, the signed 0.9.0 APK loaded an earlier SD2 state from the respective firmware through Back → Save States → Load State. The screenshots matched the saved frames byte for byte, including after switching to a fresh ArkOS card on the Thor.
 
 ## KNULLI on RG35XX-H
 
@@ -116,7 +136,7 @@ The Retroid Pocket Nova retained separate [portrait](docs/arrange-portrait.png) 
 
 The [Flip](docs/my355.png) and [RGB30](docs/rgb30.png) versions of MinUI loaded a shared Gambatte slot in both directions, including the preview. A second games-card backup and restore verified that the slot, metadata and screenshot survived. The Flip uses SDL keyboard events. The RGB30 reads Linux input events from an app-local adapter. Its binaries declare a Rockchip RGA dependency without importing RGA functions. The adapter occupies that library slot and SDL performs the drawing. Both use a timed callback to deliver legacy SDL stereo samples. No Rockchip CPU or graphics chip is emulated.
 
-The ARM64-only Pocket FIT Elite cannot run the A30 or Allium profiles. The Flip profile is for the RK3566 model. MinUI on Miyoo Mini, Onion, ArkOS and standalone Batocera remain unverified.
+The ARM64-only Pocket FIT Elite cannot run the A30 or Allium profiles. The Flip profile is for the RK3566 model. MinUI on Miyoo Mini remains unverified. Onion is a reference link only. In an isolated Nova test, Onion 4.3.1-1’s MainUI exited after repeated I²C errors.
 
 On a Pocket FIT Elite running Android 16, the image picker completed installation, Back opened muOS help and Applications opened the native list. Spark Garden ran via the card's Gambatte core and Pickles. Moving after quicksave and quickloading reproduced the saved screenshot byte for byte. Live suspend and resume preserved the running game. PortMaster downloaded its catalogue and [installed 2048](docs/install.png). Its own shell script launched [RetroArch 1.22.2](docs/quick-menu.png) with the downloaded ARM64 core. Movement, scoring, exit and relaunch worked.
 
@@ -155,6 +175,26 @@ unsquashfs -s out/rocktest/BATOCERA
 The reader verifies the original image hash, selects GPT partition 3 and follows the FAT directory to `boot/batocera`. The extracted SquashFS payload measured 2,111,131,648 bytes with SHA-256 `a9e059e06bdf37dbc6b364bfc8ac5489092b2fd86dc85a832d25ef626dc17873`. Its EmulationStation and RetroArch binaries are ARM64.
 
 The reader checks the GPT, FAT32 geometry, contiguous file chain, SquashFS magic and release SHA-256. The test extraction was 1,443,495,936 bytes. Its MD5 matched the card's SYSTEM.MD5 (`eafac6ded2784ce9f6c4152d7d28e577`). A truncated download left no partial payload and a pre-existing output was refused.
+
+### Batocera and ArkOS image checks
+
+After building, run these commands from the repository root on Linux. Use fresh output paths. The negative tests exercise truncated data, a wrong profile and a modified gzip timestamp that leaves the decompressed data intact.
+
+```sh
+mkdir -p out/check
+javac --release 11 -cp out/xz.jar -d out/check Card.java RockDisk.java ArkDisk.java CheckArk.java CheckRock.java CheckImages.java
+check() { java -cp out/check:out/xz.jar io.github.jsonderulo.chameleonland."$@"; }
+check CheckImages /path/to/batocera.img.gz
+check CheckRock /path/to/batocera.img.gz out/check/BATOCERA batocera
+check CheckArk install /path/to/ark.img.xz out/check/ark
+xz -dc /path/to/ark.img.xz | dd bs=1M iflag=fullblock skip=116 count=7424 of=out/check/ark.ext4
+check CheckArk index out/check/ark.ext4 out/check/ark.idx
+cmp ark.idx out/check/ark.idx
+check CheckArk extract out/check/ark.ext4 out/check/plain
+diff -qr --no-dereference out/check/plain out/check/ark/root
+```
+
+Batocera 44 stores the system and cores in separate SquashFS files. The extracted SHA-256 values were `961301bffe8e78917099cbfb199cce2630b99b6a00354558d5161b6af5306b38` and `c296cdd9fe4ab25291870486cf126577a79e19ae1cc08056f56ab3451623a92a`. ArkOS uses a 64-byte ext4 group descriptor. The included `ark.idx` marks the required 32 KiB chunks of partition 4. Sparse extraction retained 588,185,600 bytes of partition data during installation and produced the same selected files as extraction from the full partition.
 
 ### Android app
 

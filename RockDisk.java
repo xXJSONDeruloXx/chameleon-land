@@ -25,6 +25,18 @@ final class RockDisk {
         }
     }
     static final String KNULLI="d253ddaef8eab181e0f061a12f291bcce28a23941a3ab1fc68d1de8cba268fe8";
+    static final String BATOCERA="8b1bf4b4f90effc6056dddb558b3ae2642ce13b0531b7a8e3303c64c48cba9c9";
+    enum Layout {
+        ROCK("ROCKNIX",RK3566,32768,4227071,4088,2,1443495936,4294656),
+        GLADIATOR("KNULLI",KNULLI,147456,10633215,10224,19964,2111131648,11681832),
+        BAT44("Batocera",BATOCERA,2048,16779263,16360,2061,1788424192,17827840);
+        final String title,digest;
+        final int start,end,fat,folder,size,sectors;
+        Layout(String title,String digest,int start,int end,int fat,int folder,int size,int sectors){
+            this.title=title;this.digest=digest;this.start=start;this.end=end;
+            this.fat=fat;this.folder=folder;this.size=size;this.sectors=sectors;
+        }
+    }
     static int find(ByteBuffer directory,String name,boolean folder,int size)throws IOException{
         for(int i=0;i<4096&&directory.get(i)!=0;i+=32){
             int attr=directory.get(i+11)&255;
@@ -35,65 +47,87 @@ final class RockDisk {
         }
         throw new IOException("Missing image entry "+name.trim());
     }
-    static void extract(InputStream source,File system,Consumer<String> status)throws Exception{
-        extract(source,system,status,false);
+    static File cores(File system){return new File(system.getPath()+".cores");}
+    static void copy(InputStream disk,OutputStream out,ByteBuffer fat,int cluster,int size,String title,Consumer<String> status)throws IOException{
+        int last=cluster+(size-1)/4096;
+        check(cluster>=2&&(long)last*4+4<=fat.capacity()&&last>cluster);
+        for(int i=cluster;i<last;i++)check((fat.getInt(i*4)&0xfffffff)==i+1);
+        check((fat.getInt(last*4)&0xfffffff)>=0xffffff8);
+        byte[] block=new byte[262144];
+        DataInputStream data=new DataInputStream(disk);
+        int progress=-1;
+        for(int offset=0;offset<size;){
+            int count=Math.min(block.length,size-offset);
+            data.readFully(block,0,count);
+            if(offset==0)check(ByteBuffer.wrap(block).getInt()==0x68737173);
+            out.write(block,0,count);offset+=count;
+            int percent=(int)(offset*100L/size);
+            if(progress!=percent){progress=percent;status.accept("Reading "+title+"  "+percent+"%");}
+        }
     }
-    static void extract(InputStream source,File system,Consumer<String> status,boolean knulli)throws Exception{
-        String expected=knulli?KNULLI:RK3566;
-        String title=knulli?"KNULLI":"ROCKNIX";
+    static void extract(InputStream source,File system,Consumer<String> status,Layout layout)throws Exception{
+        String expected=layout.digest,title=layout.title;
         MessageDigest hash=MessageDigest.getInstance("SHA-256");
         if(!system.createNewFile())throw new IOException("Destination already exists");
-        boolean done=false;
+        boolean done=false,createdCores=false;
         try{
             try(DigestInputStream raw=new DigestInputStream(new BufferedInputStream(source,262144),hash);
                 GZIPInputStream disk=new GZIPInputStream(raw,262144);
                 OutputStream out=new BufferedOutputStream(new FileOutputStream(system),262144)){
-                int entry=(knulli?160*512+2*128:1024);
-                ByteBuffer gpt=read(disk,entry+128);
-                check(gpt.getLong(512)==0x5452415020494645L&&gpt.getLong(584)==(knulli?160:2)&&gpt.getInt(596)==128);
-                long start=gpt.getLong(entry+32),end=gpt.getLong(entry+40);
-                check(knulli?start==147456&&end==10633215:start==32768&&end==4227071);
-                skip(disk,start*512-gpt.capacity());
+                long start=layout.start;
+                if(layout==Layout.BAT44){
+                    ByteBuffer mbr=read(disk,512);
+                    check((mbr.getShort(510)&65535)==0xaa55&&mbr.get(450)==12&&mbr.getInt(454)==start&&
+                        mbr.getInt(458)==layout.end-start+1&&mbr.getInt(470)==layout.end+1);
+                    skip(disk,start*512-512);
+                }else{
+                    boolean knulli=layout==Layout.GLADIATOR;
+                    int entry=knulli?160*512+2*128:1024;
+                    ByteBuffer gpt=read(disk,entry+128);
+                    check(gpt.getLong(512)==0x5452415020494645L&&gpt.getLong(584)==(knulli?160:2)&&gpt.getInt(596)==128);
+                    check(gpt.getLong(entry+32)==start&&gpt.getLong(entry+40)==layout.end);
+                    skip(disk,start*512-gpt.capacity());
+                }
                 ByteBuffer bpb=read(disk,512);
                 int reserved=bpb.getShort(14)&65535,fats=bpb.get(16)&255,table=bpb.getInt(36);
-                check(bpb.getShort(11)==512&&bpb.get(13)==8&&bpb.getInt(44)==2&&reserved==32&&fats==2&&table==(knulli?10224:4088));
+                check(bpb.getShort(11)==512&&bpb.get(13)==8&&bpb.getInt(44)==2&&reserved==32&&fats==2&&table==layout.fat);
                 skip(disk,(reserved-1)*512);
                 ByteBuffer fat=read(disk,table*512);
                 skip(disk,table*512);
                 ByteBuffer root=read(disk,4096);
                 int directory=2;
-                if(knulli){
+                if(layout.folder!=2){
                     directory=find(root,"BOOT       ",true,0);
-                    check(directory==19964);
+                    check(directory==layout.folder);
                     skip(disk,(directory-3)*4096L);
                     root=read(disk,4096);
                 }
-                int size=knulli?2111131648:1443495936;
-                int cluster=find(root,knulli?"BATOCERA   ":"SYSTEM     ",false,size);
+                int size=layout.size;
+                int cluster=find(root,layout==Layout.ROCK?"SYSTEM     ":"BATOCERA   ",false,size);
                 check(cluster>directory&&cluster<fat.capacity()/4);
-                int last=cluster+(size-1)/4096;
-                check((long)last*4+4<=fat.capacity()&&last>cluster);
-                // This pinned image stores SYSTEM contiguously. Never treat a fragmented chain as linear.
-                for(int i=cluster;i<last;i++)check((fat.getInt(i*4)&0xfffffff)==i+1);
-                check((fat.getInt(last*4)&0xfffffff)>=0xffffff8);
                 skip(disk,(cluster-directory-1)*4096L);
-                byte[] block=new byte[262144];
-                int progress=-1;
-                for(int offset=0;offset<size;){
-                    int count=Math.min(block.length,size-offset);
-                    new DataInputStream(disk).readFully(block,0,count);
-                    if(offset==0)check(ByteBuffer.wrap(block).getInt()==0x68737173);
-                    out.write(block,0,count);offset+=count;
-                    int percent=(int)(offset*100L/size);
-                    if(progress!=percent){progress=percent;status.accept("Reading "+title+"  "+percent+"%");}
-                }
+                copy(disk,out,fat,cluster,size,title,status);
                 long position=(start+reserved+fats*table)*512+(cluster-2)*4096L+size;
-                skip(disk,(knulli?11681832L:4294656L)*512-position);
+                if(layout==Layout.BAT44){
+                    int bytes=547258368;
+                    int extra=find(root,"RUFOMA~1   ",false,bytes);
+                    check(extra==445557);
+                    long gap=(extra-cluster)*4096L-size;
+                    skip(disk,gap);
+                    if(!cores(system).createNewFile())throw new IOException("Core output already exists");
+                    createdCores=true;
+                    try(OutputStream dest=new BufferedOutputStream(new FileOutputStream(cores(system)),262144)){
+                        copy(disk,dest,fat,extra,bytes,"Batocera cores",status);
+                    }
+                    position+=gap+bytes;
+                }
+                status.accept("Verifying "+title+" image");
+                skip(disk,layout.sectors*512L-position);
                 check(disk.read()==-1&&raw.read()==-1);
             }
             byte[] digest=hash.digest();
             for(int i=0;i<digest.length;i++)check((digest[i]&255)==Integer.parseInt(expected.substring(i*2,i*2+2),16));
             done=true;
-        }finally{if(!done)system.delete();}
+        }finally{if(!done){system.delete();if(createdCores)cores(system).delete();}}
     }
 }

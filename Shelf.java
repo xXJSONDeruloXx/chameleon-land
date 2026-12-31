@@ -294,9 +294,11 @@ final class Shelf {
                     if(path.equals("platform/spruceOS.txt"))platform="spruceOS";
                     if(path.equals("platform/ROCKNIX.txt"))platform="ROCKNIX";
                     if(path.equals("platform/KNULLI.txt"))platform="KNULLI";
+                    if(path.equals("platform/Batocera.txt"))platform="Batocera";
+                    if(path.equals("platform/ArkOS.txt"))platform="ArkOS";
                     if(path.equals("platform/Allium.txt"))platform="Allium";
                     if(platform.equals("Allium")&&path.startsWith("Saves/CurrentProfile/"))path="States/Allium/"+path.substring(6);
-                    boolean station=platform.equals("ROCKNIX")||platform.equals("KNULLI");
+                    boolean station=platform.equals("ROCKNIX")||platform.equals("KNULLI")||platform.equals("Batocera")||platform.equals("ArkOS");
                     if(station&&(path.startsWith("saves/")||path.startsWith("savestates/")))path="States/"+platform+"/"+path;
                     if(platform.equals("spruceOS")&&path.startsWith("Saves/")){
                         if(path.startsWith("Saves/saves/")||path.startsWith("Saves/states/"))path="States/spruceOS/"+path.substring(6);

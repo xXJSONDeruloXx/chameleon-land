@@ -25,9 +25,11 @@ try {
     wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 rgb30.c -o out/system/rgb30.so -ldl
     Copy-Item boot.sh out/system/
     Copy-Item profiles.txt out/system/
+    Copy-Item ark.idx out/system/
     wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 sdl2.c -o out/system/sdl2.so -ldl
+    wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 arkpath.c -o out/system/arkpath.so
     wsl bash armhf.sh
-    javac --release 11 -encoding UTF-8 -classpath "$jar;out/xz.jar" -d out/imageclasses Player.java Card.java Bench.java Deck.java Shelf.java Overlay.java RockDisk.java PadEditor.java
+    javac --release 11 -encoding UTF-8 -classpath "$jar;out/xz.jar" -d out/imageclasses Player.java Card.java Bench.java Deck.java Shelf.java Overlay.java RockDisk.java ArkDisk.java PadEditor.java
     & "$tools\d8.bat" --release --min-api 28 --lib $jar --output out out/xz.jar (Get-ChildItem out/imageclasses -Recurse -Filter '*.class').FullName
     $flags=@()
     if($Debuggable){$flags+='--debug-mode'}

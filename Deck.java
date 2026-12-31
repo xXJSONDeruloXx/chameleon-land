@@ -11,7 +11,7 @@ final class Deck extends View {
     int form,color;
     String bounds;
     Deck(Context c,String model,String label){super(c);this.model=model;this.label=label;}
-    static String resolution(String name){return name.equals(Overlay.MINI)?"1280 × 720":name.startsWith("RG34")?"720 × 480":name.equals("RGCUBEXX")||name.equals(Overlay.RGB)?"720 × 720":"640 × 480";}
+    static String resolution(String name){return name.equals(Overlay.MINI)?"1280 × 720":name.startsWith("RG34")?"720 × 480":name.equals("RGCUBEXX")||Shelf.hardware(name).equals(Overlay.RGB)?"720 × 720":"640 × 480";}
     void box(Canvas c,float x,float y,float w,float h,float r,int color){
         p.setColor(color);c.drawRoundRect(x,y,x+w,y+h,r,r,p);
     }

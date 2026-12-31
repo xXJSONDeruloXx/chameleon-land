@@ -1,7 +1,12 @@
 #!/bin/sh
 export PATH=/bin:/usr/bin:/sbin:/usr/sbin HOME=/root XDG_RUNTIME_DIR=/run
 echo /panel.so >/etc/ld.so.preload
-if [ "$CHAMELEON" = knulli ]; then
+if [ "$CHAMELEON" = batocera ]; then
+    export BAT44=1 CHAMELEON=knulli
+fi
+if [ "$CHAMELEON" = arkos ]; then
+    export LD_LIBRARY_PATH=/compat:/usr/lib/aarch64-linux-gnu:/usr/lib:/usr/local/lib:/usr/lib/aarch64-linux-gnu/pulseaudio
+elif [ "$CHAMELEON" = knulli ]; then
     export LD_LIBRARY_PATH=/compat:/lib:/usr/lib:/usr/lib/pulseaudio
 else
     export LD_LIBRARY_PATH=/opt/muos/frontend/lib:/usr/lib:/lib
@@ -36,20 +41,34 @@ CFG
         cp /tmp/retro.cfg "$RA_CONF"
 }
 ln -sfn /proc/self/fd /dev/fd
-if [ "$CHAMELEON" = rocknix ] || [ "$CHAMELEON" = knulli ]; then
+if [ "$CHAMELEON" = rocknix ] || [ "$CHAMELEON" = knulli ] || [ "$CHAMELEON" = arkos ]; then
     : >/etc/ld.so.preload
     export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe EGL_PLATFORM=surfaceless SDL_VIDEODRIVER=offscreen
-    if [ "$CHAMELEON" = knulli ]; then
+    if [ "$CHAMELEON" = arkos ]; then
+        export HOME=/home/ark XDG_CONFIG_HOME=/home/ark/.config ARK_INPUT=1
+        ES=$HOME/.emulationstation
+        mkdir -p "$ES" /roms/bios /roms/saves /roms/savestates
+        ln -sfn /tempthemes /roms/themes
+        [ -e "$ES/es_input.cfg" ] || cp /etc/emulationstation/es_input.cfg "$ES/"
+        sed 's|<command>.*</command>|<command>/bin/sh /tmp/launch.sh %ROM% %SYSTEM%</command>|' /etc/emulationstation/es_systems.cfg >"$ES/es_systems.cfg"
+        RA_CONF=$XDG_CONFIG_HOME/retroarch/retroarch.cfg
+    elif [ "$CHAMELEON" = knulli ]; then
         export HOME=/userdata/system XDG_CONFIG_HOME=/userdata/system/configs KNULLI_INPUT=1
         ES=$XDG_CONFIG_HOME/emulationstation
         mkdir -p "$ES" /userdata/roms/bios /storage/.config/retroarch /userdata/saves /userdata/system/logs
         [ -e "$HOME/batocera.conf" ] || cp /usr/share/batocera/datainit/system/batocera.conf "$HOME/"
-        [ -e "$ES/es_settings.cfg" ] || cp /usr/share/batocera/datainit/system/configs/emulationstation/es_settings.cfg "$ES/"
+        if [ ! -e "$ES/es_settings.cfg" ]; then
+            if [ "$BAT44" = 1 ]; then
+                printf '%s\n' '<config>' '<bool name="InvertButtons" value="true" />' '<string name="ThemeSet" value="es-theme-carbon" />' '</config>' >"$ES/es_settings.cfg"
+            else
+                cp /usr/share/batocera/datainit/system/configs/emulationstation/es_settings.cfg "$ES/"
+            fi
+        fi
         [ -e "$ES/es_input.cfg" ] || cp /usr/share/emulationstation/es_input.cfg "$ES/"
         ln -sfn "$ES" "$HOME/.emulationstation"
         SYS=/usr/share/emulationstation/es_systems.cfg
         [ -e "$SYS.orig" ] || cp "$SYS" "$SYS.orig"
-        sed 's|emulatorlauncher .*</command>|/bin/sh /tmp/launch.sh %ROM% %SYSTEM%</command>|' "$SYS.orig" >"$SYS"
+        sed -e 's|emulatorlauncher .*</command>|/bin/sh /tmp/launch.sh %ROM% %SYSTEM%</command>|' -e 's|batocera-launch .*</command>|/bin/sh /tmp/launch.sh %ROM% %SYSTEM%</command>|' "$SYS.orig" >"$SYS"
         RA_CONF=/storage/.config/retroarch/retroarch.cfg
         [ -e "$RA_CONF" ] || cp /etc/retroarch.cfg "$RA_CONF"
     else
@@ -74,17 +93,19 @@ if [ "$CHAMELEON" = rocknix ] || [ "$CHAMELEON" = knulli ]; then
 case "$2" in
     gb|gbc) core=gambatte ;;
     gba) core=mgba ;;
-    nes) core=fceumm ;;
+    nes|Nintendo) core=fceumm ;;
     snes) core=snes9x ;;
     megadrive) if [ "$KNULLI_INPUT" = 1 ]; then core=genesisplusgx; else core=genesis_plus_gx; fi ;;
-    psx) core=pcsx_rearmed ;;
+    psx) if [ "$ARK_INPUT" = 1 ]; then core=swanstation; else core=pcsx_rearmed; fi ;;
     *) exit 1 ;;
 esac
 export SDL_VIDEODRIVER=dummy ROCK_GAME=1
 cat >/tmp/extra.cfg <<'CFG'
 menu_driver = "rgui"
+menu_swap_ok_cancel_buttons = "false"
 savefile_directory = "/storage/roms/saves"
 savefiles_in_content_dir = "false"
+savestates_in_content_dir = "false"
 savestate_directory = "/storage/roms/savestates"
 system_directory = "/storage/roms/bios"
 config_save_on_exit = "false"
@@ -97,8 +118,18 @@ if [ "$KNULLI_INPUT" = 1 ]; then
     echo 'cheevos_hardcore_mode_enable = "false"' >>/tmp/extra.cfg
     echo 'core_info_savestate_bypass = "true"' >>/tmp/extra.cfg
 fi
+if [ "$ARK_INPUT" = 1 ]; then
+    sed -i 's|/storage/roms/|/roms/|g' /tmp/extra.cfg
+    export LD_PRELOAD=libEGL.so.1:libGLESv2.so.2:libgbm.so.1
+    exec /opt/retroarch/bin/retroarch -v -c "$HOME/.config/retroarch/retroarch.cfg" --appendconfig /tmp/extra.cfg -L "$HOME/.config/retroarch/cores/${core}_libretro.so" "$1" >/tmp/game.log 2>&1
+fi
 exec /usr/bin/retroarch -v -c /storage/.config/retroarch/retroarch.cfg --appendconfig /tmp/extra.cfg -L "/usr/lib/libretro/${core}_libretro.so" "$1" >/tmp/game.log 2>&1
 GAME
+    if [ "$ARK_INPUT" = 1 ]; then
+        cd /usr/bin/emulationstation || exit 2
+        export LD_PRELOAD=/arkpath.so
+        exec ./emulationstation --windowed --resolution 640 480 --no-splash
+    fi
     exec /usr/bin/emulationstation --windowed --resolution 640 480 --no-splash
 fi
 if [ "$CHAMELEON" = allium ]; then

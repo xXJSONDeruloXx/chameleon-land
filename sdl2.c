@@ -118,7 +118,7 @@ static void inject(void){
         int i=__builtin_ctz(edges);edges&=edges-1;
         unsigned down=(mask>>i)&1;
         unsigned event[16]={down?0x300:0x301,0,1,down,scans[i],codes[i]};
-        if(rock_es==2){
+        if(rock_es>=2){
             static const unsigned map[]={40,46,42,44,82,81,80,79,41,45,20,26,6,25,44,42};
             static const unsigned sym[]={13,61,8,32,0x40000052,0x40000051,0x40000050,0x4000004f,27,45,113,119,99,118,32,8};
             event[4]=map[i];event[5]=sym[i];
@@ -229,8 +229,8 @@ int SDL_DYNAPI_entry(unsigned version,void **table,unsigned size){
     table[75]=pump_keys;table[76]=events;table[81]=next_key;table[176]=keyboard;
     rock_game=getenv("ROCK_GAME")!=NULL;
     if(!strcmp(program_invocation_short_name,"emulationstation")&&size>=524*sizeof(void*)){
-        rock_es=getenv("KNULLI_INPUT")?2:1;
-        if(rock_es==2){timed_event=table[83];table[83]=next_timed;}
+        rock_es=(getenv("ARK_INPUT")||getenv("KNULLI_INPUT"))?2:1;
+        if(rock_es>=2){timed_event=table[83];table[83]=next_timed;}
         pixels=dlsym(RTLD_DEFAULT,"glReadPixels");
         rock_swap=table[522];table[522]=rock_frame;
         return 0;

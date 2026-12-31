@@ -22,6 +22,11 @@ public class Bench extends Activity {
     boolean busy;
     String progress="";
     TextView note;
+    TextView transfer;
+    String transferLine;
+    boolean online;
+    volatile boolean cancelled;
+    boolean committed;
     LinearLayout body;
     boolean landscape;
     int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -109,6 +114,17 @@ public class Bench extends Activity {
         if(busy){
             ProgressBar bar=new ProgressBar(this);put(body,bar,-1,dp(60),0,20);note=text(progress,19,INK,true);note.setGravity(Gravity.CENTER);body.addView(note,-1,-2);
             body.addView(text("Keep the app open until this finishes.",14,INK,false));
+            if(online){
+                transfer=text(cancelled?"Cancelling…":transferLine,15,INK,true);
+                transfer.setGravity(Gravity.CENTER);
+                body.addView(transfer,-1,-2);
+                put(body,button("Cancel flash",0xffffffff,()->{
+                    synchronized(Bench.this){
+                        if(committed)return;
+                        cancelled=true;transfer.setText("Cancelling…");
+                    }
+                }),-1,-2,0,6);
+            }
         }else if(page==0)bench();
         else if(page==1)cards();
         else firmware();
@@ -331,7 +347,9 @@ public class Bench extends Activity {
         }).setNegativeButton("Cancel",null).show();
     }
     void flash(){
-        menu("New system card",Arrays.asList("Choose a handheld","muOS   /   Supernova Full R2","MinUI   /   Base ZIP","NextUI   /   H700 base ZIP","spruceOS   /   Miyoo Flip","ROCKNIX   /   RK3566 Generic","Allium   /   Miyoo Mini","KNULLI   /   RG35XX-H"),i->{
+        menu("New system card",Arrays.asList("Choose a handheld","muOS   /   Supernova Full R2","MinUI   /   Base ZIP","NextUI   /   H700 base ZIP","spruceOS   /   Miyoo Flip","ROCKNIX   /   RK3566 Generic","Allium   /   Miyoo Mini","KNULLI   /   RG35XX-H","Batocera   /   RG35XX-H","ArkOS   /   RGB30"),i->{
+            if(i==9){flashZip(Overlay.ARK);return;}
+            if(i==8){flashZip(Overlay.BAT);return;}
             if(i==7){flashZip(Overlay.KNULLI);return;}
             if(i==6){flashZip(Overlay.ALLIUM);return;}
             if(i==5){flashZip(Overlay.ROCK);return;}
@@ -389,10 +407,10 @@ public class Bench extends Activity {
             LinearLayout item=row(true);item.setPadding(dp(8),dp(5),dp(8),dp(5));
             put(item,new Deck(this,name,null),dp(98),dp(70),0,3);
             LinearLayout label=row(false);
-            String choices=name.equals("RG35XX-H")?"muOS  •  NextUI  •  KNULLI":name.equals(Overlay.A30)?"MinUI   ·   ARM32 required":name.equals(Overlay.FLIP)?"MinUI  •  spruceOS":Overlay.supported(name)?Overlay.title(name):name.equals("RG35XX-SP")?"muOS":"muOS (experimental)";
+            String choices=name.equals("RG35XX-H")?"muOS  •  NextUI  •  KNULLI  •  Batocera":name.equals(Overlay.A30)?"MinUI   ·   ARM32 required":name.equals(Overlay.FLIP)?"MinUI  •  spruceOS":Overlay.supported(name)?Overlay.title(name):name.equals("RG35XX-SP")?"muOS":"muOS (experimental)";
             label.addView(text(Shelf.hardware(name),17,INK,true));
             label.addView(text(Overlay.chip(name)+"   /   "+Deck.resolution(name),12,0xff536362,false));
-            label.addView(text(choices,13,INK,true));
+            label.addView(text(name.equals(Overlay.RGB)?"MinUI  •  ArkOS":choices,13,INK,true));
             put(item,label,0,-2,1,2);
             action(item,PAPER,()->{
                 picker.dismiss();
@@ -405,8 +423,9 @@ public class Bench extends Activity {
     void firmwareFor(String name){
         name=Shelf.hardware(name);
         if(name.equals(Shelf.hardware(Overlay.ALLIUM))){flashZip(Overlay.ALLIUM);return;}
-        if(name.equals("RG35XX-H"))menu(name,Arrays.asList("muOS Supernova","NextUI","KNULLI Gladiator II   ·   Experimental"),n->{if(n==0)image("RG35XX-H");else flashZip(n==1?Overlay.NEXT:Overlay.KNULLI);});
+        if(name.equals("RG35XX-H"))menu(name,Arrays.asList("muOS Supernova","NextUI","KNULLI Gladiator II","Batocera 44"),n->{if(n==0)image("RG35XX-H");else flashZip(n==1?Overlay.NEXT:n==2?Overlay.KNULLI:Overlay.BAT);});
         else if(name.equals(Overlay.FLIP))menu(name,Arrays.asList("MinUI","spruceOS"),n->flashZip(n==0?Overlay.FLIP:Overlay.SPRUCE));
+        else if(name.equals(Overlay.RGB))menu(name,Arrays.asList("MinUI","ArkOS 2.0"),n->flashZip(n==0?Overlay.RGB:Overlay.ARK));
         else if(name.equals(Shelf.hardware(Overlay.ROCK)))flashZip(Overlay.ROCK);
         else if(Overlay.supported(name))flashZip(name);
         else image(name);
@@ -421,7 +440,7 @@ public class Bench extends Activity {
                 new AlertDialog.Builder(this).setTitle("Prepare Linux libraries").setMessage("Flash a Supernova card first. Its tools and libraries are needed to install "+Overlay.title(name)+". Your current cards will stay on the shelf.")
                     .setPositiveButton("Choose muOS image",(d,i)->flashMu()).setNegativeButton("Cancel",null).show();return;
             }
-            if(Overlay.KNULLI.equals(name)||Overlay.needs32(name)){
+            if(Overlay.needsMesa(name)||Overlay.needs32(name)){
                 boolean want32=Overlay.needs32(name),ready=false;
                 for(String id:shelf.list(false)){
                     String system=shelf.model(id);
@@ -432,10 +451,14 @@ public class Bench extends Activity {
                         .setPositiveButton("Flash ROCKNIX",(d,i)->flashZip(Overlay.ROCK)).setNegativeButton("Cancel",null).show();return;
                 }
             }
-            if(name.equals(Overlay.ALLIUM)&&base()!=null){
-                new AlertDialog.Builder(this).setTitle("Allium   /   Miyoo Mini")
-                    .setMessage("Experimental. Choose the 1.0.2 ARMv7 release ZIP. Requires a ROCKNIX card with ARM32 libraries. Allow 2.2 GB free.")
-                    .setPositiveButton("Choose ZIP",(d,j)->pick(1)).setNeutralButton("Download",(d,j)->url("https://github.com/goweiwen/Allium/releases/download/v1.0.2/allium-armv7-unknown-linux-gnueabihf.zip")).show();return;
+            if(name.equals(Overlay.ALLIUM)){
+                sourceDialog(name,"Allium   /   Miyoo Mini","Use the 1.0.2 ARMv7 release ZIP. Allow 2.2 GB free.","https://github.com/goweiwen/Allium/releases/download/v1.0.2/allium-armv7-unknown-linux-gnueabihf.zip");return;
+            }
+            if(name.equals(Overlay.ARK)){
+                sourceDialog(name,"ArkOS 2.0   /   RGB30","Use ArkOS_RGB30_v2.0_02092025.img.xz from the project wiki. Allow 1.6 GB free. Only required Linux blocks are retained.","https://drive.usercontent.google.com/download?id=1_rYO1qe_T1GxZMUZdeXVP_kLgxEJPqHl&export=download&confirm=t");return;
+            }
+            if(name.equals(Overlay.BAT)){
+                sourceDialog(name,"Batocera 44   /   RG35XX-H","Use the original 20261116 .img.gz. Allow 4 GB free.","https://updates.batocera.org/anbernic-rg35xx-h/stable/last/batocera-h700-anbernic-rg35xx-h-44-20261116.img.gz");return;
             }
             if(name.equals(Overlay.KNULLI)){
                 new AlertDialog.Builder(this).setTitle("KNULLI   /   RG35XX-H")
@@ -443,21 +466,23 @@ public class Bench extends Activity {
                     .setPositiveButton("Choose image",(d,j)->{if(base()==null)toast("Install Supernova first");else pick(1);})
                     .setNeutralButton("Downloads",(d,j)->url("https://github.com/knulli-cfw/distribution/releases/tag/20250813")).show();return;
             }
-            if(name.equals(Overlay.ROCK)&&base()!=null){
-                new AlertDialog.Builder(this).setTitle("ROCKNIX   /   RK3566 Generic")
-                    .setMessage("Choose the 20261201 Generic .img.gz. Your Supernova card supplies the extraction tool. Allow 3.2 GB free after download.")
-                    .setPositiveButton("Choose image",(d,j)->pick(1)).setNeutralButton("Download",(d,j)->url("https://github.com/ROCKNIX/distribution/releases/download/20261202/ROCKNIX-RK3566.aarch64-20261201-Generic.img.gz")).show();return;
+            if(name.equals(Overlay.ROCK)){
+                sourceDialog(name,"ROCKNIX   /   RK3566 Generic","Use the 20261201 Generic .img.gz. Allow 3.2 GB free.","https://github.com/ROCKNIX/distribution/releases/download/20261202/ROCKNIX-RK3566.aarch64-20261201-Generic.img.gz");return;
             }
-            if(name.equals(Overlay.SPRUCE)&&base()!=null){
-                new AlertDialog.Builder(this).setTitle("spruceOS   /   Miyoo Flip")
-                    .setMessage("Use spruceV4.7.0.7z. Install the ARM64 PyUI runtime and selected cores using your Supernova card’s Linux libraries. Allow 4.1 GB free after downloading.")
-                    .setPositiveButton("Choose 7z",(d,j)->pick(1)).setNeutralButton("Download",(d,j)->url("https://github.com/spruceUI/spruceOS/releases/download/v4.7.0/spruceV4.7.0.7z")).show();return;
+            if(name.equals(Overlay.SPRUCE)){
+                sourceDialog(name,"spruceOS   /   Miyoo Flip","Use spruceV4.7.0.7z. Install the ARM64 PyUI runtime and selected cores. Allow 4.1 GB free.","https://github.com/spruceUI/spruceOS/releases/download/v4.7.0/spruceV4.7.0.7z");return;
             }
             String file=next?"NextUI-20261013-0-base.zip":"MinUI-20251127-1-base.zip";
             String source=next?"LoveRetro/NextUI/releases/download/v6.15.0/":"shauninman/MinUI/releases/download/v20251127-1/";
-            new AlertDialog.Builder(this).setTitle(Overlay.title(name)+"   /   "+name.replace(" / NextUI",""))
-                .setMessage(name.equals(Overlay.A30)?"Select "+file+". This experimental ARM32 profile needs a ROCKNIX card flashed with this version and a Supernova card. Allow 1.3 GB free.":"Select "+file+". This card uses the release’s ARM64 programs with a private copy of Linux libraries from your Supernova card. Allow 1.3 GB free.")
-                .setPositiveButton("Choose ZIP",(d,j)->pick(1)).setNeutralButton("Download",(d,j)->url("https://github.com/"+source+file)).show();
+            sourceDialog(name,Overlay.title(name)+"   /   "+Shelf.hardware(name),"Use "+file+". Allow 1.3 GB free.","https://github.com/"+source+file);
+    }
+    void sourceDialog(String model,String title,String details,String address){
+        String host=Uri.parse(address).getHost();
+        new AlertDialog.Builder(this).setTitle(title)
+            .setMessage(details+"\n\nFlash online from "+host+" or choose your own file. Only the listed release passes verification.")
+            .setPositiveButton("Flash online",(d,i)->install(model,null,address))
+            .setNeutralButton("Choose file",(d,i)->{target=model;pick(1);})
+            .setNegativeButton("Browser",(d,i)->url(address)).show();
     }
     File base(){
         for(String id:shelf.list(false))if(!Overlay.supported(shelf.model(id)))return new File(shelf.dir(id),"root");
@@ -472,8 +497,7 @@ public class Bench extends Activity {
     }
     void image(String name){
             target=name;
-            new AlertDialog.Builder(this).setTitle("Flash "+target).setMessage("Use the original muOS Supernova 2612 Full R2 .img.xz. Keep 8.2 GB free after downloading. This creates a new virtual card without changing your file.")
-              .setPositiveButton("Choose image",(d,n)->pick(1)).setNeutralButton("Download",(d,n)->url("https://github.com/MustardOS/release/releases/download/2612_SUPERNOVA_FULL_R2/MustardOS_Anbernic-"+target+"_2612_979c89724.img.xz")).setNegativeButton("Cancel",null).show();
+            sourceDialog(name,"Flash "+name,"Use the original muOS Supernova 2612 Full R2 .img.xz. Allow 8.2 GB free.","https://github.com/MustardOS/release/releases/download/2612_SUPERNOVA_FULL_R2/MustardOS_Anbernic-"+name+"_2612_979c89724.img.xz");
     }
     void url(String address){
         try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(address)));}
@@ -490,12 +514,12 @@ public class Bench extends Activity {
             {"KNULLI","RG35XX-H   ·   Gladiator II experimental import","https://knulli.org/play/install/"},
             {"MinUI","Base system and SD files","https://github.com/shauninman/MinUI/releases"},
             {"NextUI","TrimUI and Anbernic H700","https://github.com/LoveRetro/NextUI/releases"},
-            {"Onion","Miyoo Mini family","https://github.com/OnionUI/Onion/releases"},
+            {"Onion","Miyoo Mini   ·   Reference only","https://github.com/OnionUI/Onion/releases"},
             {"Allium","Miyoo Mini   ·   1.0.2 requires ARM32","https://github.com/goweiwen/Allium/releases"},
             {"spruceOS","Miyoo Flip   ·   4.7.0 import supported","https://github.com/spruceUI/spruceOS/releases"},
             {"ROCKNIX","RK3566 Generic   ·   20261201 import supported","https://github.com/ROCKNIX/distribution/releases"},
-            {"ArkOS","RK3326 and RK3566","https://github.com/christianhaitian/arkos/wiki"},
-            {"Batocera","Device images","https://batocera.org/download"},
+            {"ArkOS","RGB30   ·   02092025","https://github.com/christianhaitian/arkos/wiki"},
+            {"Batocera","RG35XX-H   ·   44","https://batocera.org/download"},
             {"Retro Game Corps","Anbernic XX setup guide","https://retrogamecorps.com/2024/06/07/anbernic-rg35xx-family-starter-guide/"},
             {"Retro Game Corps","Miyoo Mini and Onion setup guide","https://retrogamecorps.com/2022/01/27/miyoo-mini-onion-guide/"},
             {"Retro Game Corps","Powkiddy RGB30 setup guide","https://retrogamecorps.com/2023/10/27/powkiddy-rgb30-starter-guide/"}
@@ -519,19 +543,53 @@ public class Bench extends Activity {
         }
         if(intent.getData()==null)return;
         Uri uri=intent.getData();
-        if(req==1){
-            String profile=target;
-            task("Preparing "+profile,()->{
-                String id=UUID.randomUUID().toString();File slot=shelf.dir(id);
-                if(!slot.mkdir())throw new IOException("Could not create card");
-                try(InputStream in=getContentResolver().openInputStream(uri)){
-                    if(Overlay.supported(profile))Overlay.install(this,in,slot,profile,base(),this::progress);
-                    else new Card(this::progress,shelf.hashes.get(profile)).install(in,slot);
-                }catch(Exception e){Card.cleanup(slot);throw e;}
-                shelf.register(id,profile,Overlay.title(profile)+" "+profile.split(" / ")[0]);page=0;
-            });
-        }else if(req==2)task("Writing card backup",()->shelf.backup(selected,uri));
+        if(req==1)install(target,uri,null);
+        else if(req==2)task("Writing card backup",()->shelf.backup(selected,uri));
         else if(req==3)task("Restoring to a new games card",()->{shelf.restore(uri,"Restored games");page=1;});
+    }
+    InputStream download(String address)throws IOException{
+        javax.net.ssl.HttpsURLConnection connection=(javax.net.ssl.HttpsURLConnection)new java.net.URL(address).openConnection();
+        connection.setConnectTimeout(20000);connection.setReadTimeout(60000);
+        connection.setRequestProperty("Accept-Encoding","identity");
+        try{
+            if(connection.getResponseCode()!=200)throw new IOException("Download unavailable. Choose the supported local image instead.");
+            long total=connection.getContentLengthLong();
+            return new FilterInputStream(connection.getInputStream()){
+                long received,last;
+                void update(int n)throws IOException{
+                    if(cancelled)throw new InterruptedIOException();
+                    if(n>0)received+=n;
+                    long now=SystemClock.elapsedRealtime();
+                    if(now-last<500&&n>0&&received!=total)return;
+                    last=now;
+                    String line=n<0||received==total?"Download complete":gb(received)+(total>0?" of "+gb(total):"")+" downloaded";
+                    runOnUiThread(()->{if(online&&!cancelled){transferLine=line;transfer.setText(line);}});
+                }
+                public int read()throws IOException{
+                    int b=super.read();update(b<0?-1:1);return b;
+                }
+                public int read(byte[] buf,int off,int len)throws IOException{
+                    int n=in.read(buf,off,len);update(n);return n;
+                }
+                public void close()throws IOException{try{super.close();}finally{connection.disconnect();}}
+            };
+        }catch(IOException e){connection.disconnect();throw e;}
+    }
+    void install(String profile,Uri uri,String address){
+        online=address!=null;cancelled=false;committed=false;
+        transferLine="Connecting to the firmware host…";
+        task("Preparing "+profile,()->{
+            String id=UUID.randomUUID().toString();File slot=shelf.dir(id);
+            if(!slot.mkdir())throw new IOException("Could not create card");
+            try(InputStream in=uri==null?download(address):getContentResolver().openInputStream(uri)){
+                if(in==null)throw new IOException("Could not read image");
+                if(Overlay.supported(profile))Overlay.install(this,in,slot,profile,base(),this::progress);
+                else new Card(this::progress,shelf.hashes.get(profile)).install(in,slot);
+            }catch(Exception e){Card.cleanup(slot);throw e;}
+            synchronized(Bench.this){committed=!cancelled;}
+            if(cancelled){Card.cleanup(slot);return;}
+            shelf.register(id,profile,Overlay.title(profile)+" "+Shelf.hardware(profile));page=0;
+        });
     }
     interface Job{void run()throws Exception;}
     void progress(String s){runOnUiThread(()->{progress=s;if(note!=null)note.setText(s);});}
@@ -543,7 +601,13 @@ public class Bench extends Activity {
             Exception problem=null;
             try{job.run();}catch(Exception e){problem=e;}
             Exception failure=problem;
-            runOnUiThread(()->{if(isDestroyed())return;busy=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);showPage();if(failure!=null)error(failure);else toast(completion);});
+            runOnUiThread(()->{
+                if(isDestroyed())return;
+                boolean aborted=online&&cancelled;
+                online=false;cancelled=false;busy=false;
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);showPage();
+                if(aborted)toast("Flash cancelled");else if(failure!=null)error(failure);else toast(completion);
+            });
         });
     }
     void error(Exception e){new AlertDialog.Builder(this).setTitle("Card operation failed").setMessage(e.getMessage()).setPositiveButton("Close",null).show();}

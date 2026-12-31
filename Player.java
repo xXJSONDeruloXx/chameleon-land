@@ -137,7 +137,7 @@ public class Player extends Activity {
     void boot(){
         try{
             message("Starting "+Overlay.title(system));
-            for(String asset:new String[]{"panel.so","boot.sh","sdl2.so","sdl32.so","miyoo.so","h700.so","rgb30.so"})try(InputStream p=getAssets().open(asset)){
+            for(String asset:new String[]{"panel.so","boot.sh","sdl2.so","sdl32.so","miyoo.so","h700.so","rgb30.so","arkpath.so"})try(InputStream p=getAssets().open(asset)){
                 Files.copy(p,local("root/"+asset).toPath(),StandardCopyOption.REPLACE_EXISTING);
             }
             try(RandomAccessFile f=new RandomAccessFile(local("root/run/panel"),"rw")){
@@ -225,7 +225,8 @@ public class Player extends Activity {
                 env.put("PROOT_LOADER_32",lib+"libproot-loader32.so");
                 env.put(mini?"MINI_INPUT":"A30_INPUT","1");
             }
-            if(Overlay.KNULLI.equals(system))env.put("LD_LIBRARY_PATH","/compat:/lib:/usr/lib");
+            if(Overlay.batFamily(system))env.put("LD_LIBRARY_PATH","/compat:/lib:/usr/lib");
+            if(Overlay.ARK.equals(system))env.put("LD_LIBRARY_PATH","/compat:/usr/lib/aarch64-linux-gnu:/usr/lib:/usr/local/lib:/usr/lib/aarch64-linux-gnu/pulseaudio");
             if(spruce)env.put("SPRUCE_INPUT","1");
             guest=pb.directory(home).redirectErrorStream(true).redirectOutput(local("boot.log")).start();
             if(closed||isDestroyed()){guest.destroy();return;}

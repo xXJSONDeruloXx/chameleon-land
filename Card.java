@@ -9,7 +9,7 @@ import java.util.function.Consumer;
 import java.util.zip.*;
 import org.tukaani.xz.XZInputStream;
 
-final class Card {
+class Card {
     static final String SHA="933dd6345c6384697a9f7fc2d2f61ae13dc9aa6b1dfdbfc19f99cb26dd4fbe42";
     static final long LENGTH=4474273280L;
     static final int BLOCK=4096;
@@ -17,6 +17,7 @@ final class Card {
     RandomAccessFile disk;
     long base;
     int group;
+    int descriptorSize=32;
     int files;
     final String digest;
     Card(Consumer<String> status){this(status,SHA);}
@@ -114,9 +115,12 @@ final class Card {
             }
         }
     }
+    boolean include(File path){return true;}
+    boolean index(int[] blocks){return false;}
     void node(int number,File path)throws IOException{
+        if(!include(path))return;
         int idx=number-1;
-        int table=at(base+BLOCK+32L*(idx/group),32).getInt(8);
+        int table=at(base+BLOCK+(long)descriptorSize*(idx/group),32).getInt(8);
         ByteBuffer inode=at(base+BLOCK*(long)table+256L*(idx%group),256);
         int type=inode.getShort(0)&0xf000,size=inode.getInt(4);
         if(type!=0x4000&&type!=0x8000&&type!=0xa000)return;
@@ -124,12 +128,14 @@ final class Card {
         boolean tiny=type==0xa000&&size<60;
         int[] blocks=new int[(size+BLOCK-1)/BLOCK];
         if(!tiny&&size>0)extents(inode.position(40).slice().order(ByteOrder.LITTLE_ENDIAN),blocks);
+        boolean tracing=index(blocks);
+        if(tracing&&type!=0x4000)return;
         if(type==0xa000){
             byte[] bytes=tiny?Arrays.copyOfRange(inode.array(),40,40+size):at(base+(long)blocks[0]*BLOCK,size).array();
             Files.createSymbolicLink(path.toPath(),Paths.get(new String(bytes,"UTF-8")));return;
         }
         if(type==0x4000){
-            require(path.mkdir());
+            if(!tracing)require(path.mkdir());
             for(int b:blocks){
                 if(b==0)continue;
                 ByteBuffer dir=at(base+(long)b*BLOCK,BLOCK);
@@ -138,6 +144,7 @@ final class Card {
                     require(len>=8);
                     if(id!=0){
                         String name=new String(dir.array(),p+8,dir.get(p+6)&255,"UTF-8");
+                        require(!name.contains("/")&&!name.isEmpty());
                         if(!name.equals(".")&&!name.equals(".."))node(id,new File(path,name));
                     }
                     p+=len;
