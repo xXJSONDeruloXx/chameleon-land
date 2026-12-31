@@ -1,0 +1,37 @@
+param([switch]$Debuggable)
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+Set-Location $PSScriptRoot
+$tools = Join-Path $env:ANDROID_HOME 'build-tools\36.0.0'
+$jar = Join-Path $env:ANDROID_HOME 'platforms\android-35\android.jar'
+$keys = Join-Path $env:LOCALAPPDATA 'ChameleonLandSigning'
+New-Item -Force -ItemType Directory $keys,out | Out-Null
+if(!(Test-Path out/lib/arm64-v8a/libproot.so)){wsl bash native.sh}
+if (!(Test-Path "$keys\release.jks")) {
+    $secret=[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+    ConvertTo-SecureString $secret -AsPlainText -Force | ConvertFrom-SecureString | Set-Content "$keys\password"
+    $env:CHAM_STORE=$secret
+    keytool -genkeypair -keystore "$keys\release.jks" -storepass:env CHAM_STORE -alias player -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=ChameleonLand"
+}
+try {
+    $env:CHAM_STORE=[Net.NetworkCredential]::new('',(Get-Content "$keys\password" | ConvertTo-SecureString)).Password
+    New-Item -Force -ItemType Directory out/imageclasses,out/system,out/lib/arm64-v8a|Out-Null
+    if(!(Test-Path out/xz.jar)){Invoke-WebRequest https://repo.maven.apache.org/maven2/org/tukaani/xz/1.10/xz-1.10.jar -OutFile out/xz.jar}
+    if((Get-FileHash out/xz.jar).Hash -ne '95C63C1A55B22DD6453890A419CC1A640F790BBF7D8AE82DB1E30AEFEFB08888'){throw 'XZ digest mismatch'}
+    & "$env:ANDROID_HOME/ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe" --target=aarch64-linux-android28 -O2 "-Wl,-z,max-page-size=16384" supervise.c -o out/lib/arm64-v8a/libsupervise.so
+    wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 panel.c -o out/system/panel.so -ldl
+    Copy-Item boot.sh out/system/
+    wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 sdl2.c -o out/system/sdl2.so -ldl
+    javac --release 11 -encoding UTF-8 -classpath "$jar;out/xz.jar" -d out/imageclasses Player.java Card.java
+    & "$tools\d8.bat" --release --min-api 28 --lib $jar --output out out/xz.jar (Get-ChildItem out/imageclasses -Recurse -Filter '*.class').FullName
+    $flags=@()
+    if($Debuggable){$flags+='--debug-mode'}
+    & "$tools\aapt.exe" package -f @flags -M AndroidManifest.xml -S res -I $jar -A out/system -F out/base.apk
+    Push-Location out
+    try {
+        & "$tools\aapt.exe" add base.apk classes.dex lib/arm64-v8a/libsupervise.so lib/arm64-v8a/libproot.so lib/arm64-v8a/libproot-loader.so
+        & "$tools\zipalign.exe" -f -P 16 4 base.apk aligned.apk
+        & "$tools\apksigner.bat" sign --ks "$keys\release.jks" --ks-pass env:CHAM_STORE --out chameleon-land.apk aligned.apk
+        & "$tools\apksigner.bat" verify --print-certs chameleon-land.apk
+    } finally { Pop-Location }
+} finally { Remove-Item Env:CHAM_STORE -ErrorAction SilentlyContinue }

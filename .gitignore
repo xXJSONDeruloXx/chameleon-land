@@ -1,0 +1,10 @@
+out/
+*.apk
+*.zip
+*.so
+*.gb
+*.gbc
+*.bin
+__pycache__/
+*.jks
+*.log
