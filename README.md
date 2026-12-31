@@ -1,6 +1,6 @@
 # chameleon-land
 
-Build a shelf of virtual handhelds on ARM64 Android. Flash an official muOS SD image, add a games card and run the firmware's own programs. Switch between muOS, MinUI, NextUI and spruceOS from the workbench.
+Build a shelf of virtual handhelds on ARM64 Android. Flash an official muOS SD image, add a games card and run the firmware's own programs. Switch between muOS, MinUI, NextUI, spruceOS and ROCKNIX from the workbench.
 
 ![Workbench with a blue horizontal handheld and two inserted cards](docs/workbench.png)
 
@@ -10,6 +10,7 @@ Build a shelf of virtual handhelds on ARM64 Android. Flash an official muOS SD i
 | MinUI | [20251127-1 base ZIP](https://github.com/shauninman/MinUI/releases/tag/v20251127-1) | TrimUI Smart Pro, Miyoo Flip (my355) and Powkiddy RGB30. ARM64 menus, Minarch and Gambatte |
 | NextUI | [6.15.0 base ZIP](https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0) | H700 RG35XX-H menu, Minarch and Gambatte with raw core video |
 | spruceOS | [4.7.0 full 7z](https://github.com/spruceUI/spruceOS/releases/tag/v4.7.0) | Miyoo Flip PyUI, launcher, RetroArch and Gambatte |
+| ROCKNIX | [RK3566 Generic 20261201 .img.gz](https://github.com/ROCKNIX/distribution/releases/tag/20261202) | EmulationStation, Art Book Next theme, RetroArch and Gambatte |
 
 The ZIP releases are SD file sets. Install a Supernova card first. Each ZIP installation copies Linux libraries and tools from that card, then runs the selected platform's original launch script and executables. It does not boot a stock TrimUI or Anbernic system. Allow 1.3 GB free per ZIP installation. Only the listed release files pass verification. **Firmware** also links to upstream projects and setup guides. Those listings include devices with no runtime support here.
 
@@ -23,6 +24,16 @@ The ZIP releases are SD file sets. Install a Supernova card first. Each ZIP inst
 4. Allow notifications for session controls. D-pad or left stick navigates, A selects, B returns, and Android Back sends Function. Swipe to move, tap to select, tap the left edge to go back, or hold for host controls. L1 + R1 also opens host controls.
 
 **Only install trusted software.** Ports run native code with the app's access to its files and network. PRoot provides path translation and is not a security boundary. The app does not request root. Uninstalling or clearing app data removes the installed card and saves.
+
+## Trying ROCKNIX
+
+1. Install a Supernova card for its SquashFS extraction tool. Choose **Cards → Flash a system card → ROCKNIX** and download the original RK3566 Generic image. Allow 3.2 GB free after downloading.
+2. Choose the compressed image. The importer verifies the release checksum, reads the FAT partition and extracts selected programs, libraries, cores and theme files from SYSTEM. The installed card took about 700 MB on Pocket FIT Elite.
+3. Attach a games card or power on and add a Game Boy ROM. Press A to open Game Boy and A again to play. Back opens the RetroArch quick menu. Shared saves and states live in `States/ROCKNIX`.
+
+![ROCKNIX EmulationStation rendering Art Book Next on Pocket FIT Elite](docs/rocknix.png)
+
+This profile runs the image's ARM64 EmulationStation with its Mesa software renderer at 640 × 480. A launch script bridges EmulationStation to the image's RetroArch and selected cores in place of the systemd-dependent runemu.sh path. Hardware settings, board services, updates, other emulators and custom core choices are unsupported. Gameplay testing covers Game Boy only.
 
 ## Trying spruceOS
 
@@ -73,7 +84,7 @@ The card supplies muxfrontend, Pickles, RetroArch, the cores, PortMaster and lau
 
 The [Flip](docs/my355.png) and [RGB30](docs/rgb30.png) versions of MinUI loaded a shared Gambatte slot in both directions, including the preview. A second games-card backup and restore verified that the slot, metadata and screenshot survived. The Flip uses SDL keyboard events. The RGB30 reads Linux input events from an app-local adapter. Its binaries declare a Rockchip RGA dependency without importing RGA functions. The adapter occupies that library slot and SDL performs the drawing. Both use a timed callback to deliver legacy SDL stereo samples. No Rockchip CPU or graphics chip is emulated.
 
-The MinUI Miyoo Mini and A30 builds are ARM32 and cannot run on this ARM64-only test device. The Flip profile is for the RK3566 model. Onion, Allium, KNULLI, ArkOS, ROCKNIX and Batocera remain reference links.
+The MinUI Miyoo Mini and A30 builds are ARM32 and cannot run on this ARM64-only test device. The Flip profile is for the RK3566 model. Onion, Allium, KNULLI, ArkOS and Batocera remain reference links.
 
 On a Pocket FIT Elite running Android 16, the image picker completed installation, Back opened muOS help and Applications opened the native list. Spark Garden ran via the card's Gambatte core and Pickles. Moving after quicksave and quickloading reproduced the saved screenshot byte for byte. Live suspend and resume preserved the running game. PortMaster downloaded its catalogue and [installed 2048](docs/install.png). Its own shell script launched [RetroArch 1.22.2](docs/quick-menu.png) with the downloaded ARM64 core. Movement, scoring, exit and relaunch worked.
 
@@ -87,9 +98,9 @@ Board telemetry, hardware brightness, Bluetooth, system updates and power operat
 
 ## Build
 
-### ROCKNIX disk reader (host test only)
+### ROCKNIX disk reader host test
 
-The experimental reader extracts the SquashFS SYSTEM payload from the original [RK3566 Generic 20261201 image](https://github.com/ROCKNIX/distribution/releases/tag/20261202). It is separate from the Android importer. ROCKNIX is **not yet bootable** in the app.
+The Android importer's disk reader can also extract the SquashFS SYSTEM payload on the host. Use a fresh output path.
 
 ```sh
 mkdir -p out/rocktest

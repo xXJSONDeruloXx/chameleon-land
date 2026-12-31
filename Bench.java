@@ -131,7 +131,7 @@ public class Bench extends Activity {
         }
         put(left,art,-1,dp(landscape?155:148),0,2);
         put(left,button(empty?"Flash a system card":"▶    Power on",empty?RED:MINT,()->{
-            if(empty)flash();else startActivity(new Intent(this,Player.class).putExtra("card",id));
+            if(empty)flash();else power(id);
         }),-1,-2,0,1);
         if(landscape){put(main,left,0,-2,1,3);put(main,right,0,-2,1,3);}
         else{put(main,left,-1,-2,0,3);put(main,right,-1,-2,0,3);}
@@ -203,6 +203,26 @@ public class Bench extends Activity {
             .setPositiveButton("Games + saves",(d,i)->mount(id,data,true)).setNeutralButton("Games only",(d,i)->mount(id,data,false)).setNegativeButton("Cancel",(d,i)->showPage()).show();
     }
     void mount(String id,String data,boolean saves){shelf.set(id+".sd",data);shelf.pref.edit().putBoolean(id+".saves",saves).apply();go(0);}
+    void power(String id){
+        if(Overlay.ROCK.equals(shelf.model(id))){
+            String data=shelf.game(id);
+            File dir=shelf.dir(data.isEmpty()?id:data);
+            boolean ready=false;
+            for(String[] lib:Overlay.LIBRARIES){
+                File folder=new File(dir,data.isEmpty()?"root/storage/roms/"+Overlay.romPath(Overlay.ROCK,lib):"ROMS/"+lib[1]);
+                String[] files=folder.list((parent,name)->name.toLowerCase(Locale.ROOT).matches(".+\\.("+lib[0]+")"));
+                if(files!=null&&files.length>0){ready=true;break;}
+            }
+            if(!ready){
+                new AlertDialog.Builder(this).setTitle("Add a game to start ROCKNIX")
+                    .setMessage("EmulationStation needs a game to show its systems. Add games to "+shelf.name(data.isEmpty()?id:data)+" or insert another games card.")
+                    .setNeutralButton("Games cards",(d,i)->chooseData(id))
+                    .setPositiveButton("Add ROMs",(d,i)->{selected=id;startActivityForResult(Shelf.gamePicker(),5);}).show();
+                return;
+            }
+        }
+        startActivity(new Intent(this,Player.class).putExtra("card",id));
+    }
     void chooseData(String id){
         ArrayList<String> ids=shelf.list(true);ArrayList<String> opts=new ArrayList<>();
         for(String card:ids)opts.add(shelf.name(card));
@@ -263,7 +283,8 @@ public class Bench extends Activity {
         }).setNegativeButton("Cancel",null).show();
     }
     void flash(){
-        menu("New system card",Arrays.asList("Choose a handheld","muOS   /   Supernova Full R2","MinUI   /   Base ZIP","NextUI   /   H700 base ZIP","spruceOS   /   Miyoo Flip"),i->{
+        menu("New system card",Arrays.asList("Choose a handheld","muOS   /   Supernova Full R2","MinUI   /   Base ZIP","NextUI   /   H700 base ZIP","spruceOS   /   Miyoo Flip","ROCKNIX   /   RK3566 Generic"),i->{
+            if(i==5){flashZip(Overlay.ROCK);return;}
             if(i==4){flashZip(Overlay.SPRUCE);return;}
             if(i==0){devices();return;}
             if(i==1){flashMu();return;}
@@ -278,13 +299,13 @@ public class Bench extends Activity {
         ScrollView scroll=new ScrollView(this);
         LinearLayout list=row(false);scroll.addView(list);
         AlertDialog picker=new AlertDialog.Builder(this).setTitle("Choose a handheld").setView(scroll).setNegativeButton("Cancel",null).create();
-        List<String> targets=new ArrayList<>(Arrays.asList("RG35XX-H","RG35XX-SP",Overlay.FLIP,Overlay.RGB,Overlay.MINI));
+        List<String> targets=new ArrayList<>(Arrays.asList("RG35XX-H","RG35XX-SP",Overlay.FLIP,Overlay.RGB,Overlay.MINI,Overlay.ROCK));
         for(String name:shelf.hashes.keySet())if(!targets.contains(name))targets.add(name);
         for(String name:targets){
             LinearLayout item=row(true);item.setPadding(dp(8),dp(5),dp(8),dp(5));
             put(item,new Deck(this,name,null),dp(98),dp(70),0,3);
             LinearLayout label=row(false);
-            String choices=name.equals("RG35XX-H")?"muOS  •  NextUI":name.equals(Overlay.FLIP)?"MinUI  •  spruceOS":Overlay.supported(name)?"MinUI":name.equals("RG35XX-SP")?"muOS":"muOS (experimental)";
+            String choices=name.equals("RG35XX-H")?"muOS  •  NextUI":name.equals(Overlay.FLIP)?"MinUI  •  spruceOS":Overlay.supported(name)?Overlay.title(name):name.equals("RG35XX-SP")?"muOS":"muOS (experimental)";
             label.addView(text(name,17,INK,true));
             label.addView(text(Overlay.chip(name)+"   /   "+Deck.resolution(name),12,0xff536362,false));
             label.addView(text(choices,13,INK,true));
@@ -303,6 +324,11 @@ public class Bench extends Activity {
     void flashZip(String name){
             target=name;
             boolean next=name.equals(Overlay.NEXT);
+            if(name.equals(Overlay.ROCK)&&base()!=null){
+                new AlertDialog.Builder(this).setTitle("ROCKNIX   /   RK3566 Generic")
+                    .setMessage("Choose the 20261201 Generic .img.gz. Your Supernova card supplies the extraction tool. Allow 3.2 GB free after download.")
+                    .setPositiveButton("Choose image",(d,j)->pick(1)).setNeutralButton("Download",(d,j)->url("https://github.com/ROCKNIX/distribution/releases/download/20261202/ROCKNIX-RK3566.aarch64-20261201-Generic.img.gz")).show();return;
+            }
             if(name.equals(Overlay.SPRUCE)&&base()!=null){
                 new AlertDialog.Builder(this).setTitle("spruceOS   /   Miyoo Flip")
                     .setMessage("Use spruceV4.7.0.7z. Install the ARM64 PyUI runtime and selected cores using your Supernova card’s Linux libraries. Allow 4.1 GB free after downloading.")
@@ -352,7 +378,7 @@ public class Bench extends Activity {
             {"Onion","Miyoo Mini family","https://github.com/OnionUI/Onion/releases"},
             {"Allium","Miyoo Mini family","https://github.com/goweiwen/Allium/releases"},
             {"spruceOS","Miyoo Flip   ·   4.7.0 import supported","https://github.com/spruceUI/spruceOS/releases"},
-            {"ROCKNIX","Rockchip and other handhelds","https://github.com/ROCKNIX/distribution/releases"},
+            {"ROCKNIX","RK3566 Generic   ·   20261201 import supported","https://github.com/ROCKNIX/distribution/releases"},
             {"ArkOS","RK3326 and RK3566","https://github.com/christianhaitian/arkos/wiki"},
             {"Batocera","Device images","https://batocera.org/download"},
             {"Retro Game Corps","Anbernic XX setup guide","https://retrogamecorps.com/2024/06/07/anbernic-rg35xx-family-starter-guide/"},
@@ -366,6 +392,11 @@ public class Bench extends Activity {
     }
     public void onActivityResult(int req,int result,Intent intent){
         super.onActivityResult(req,result,intent);if(result!=RESULT_OK||intent==null)return;
+        if(req==5){
+            String id=selected,data=shelf.game(id);
+            task("Adding ROMs",()->completion=shelf.importGames(intent,shelf.dir(id),data.isEmpty()?null:shelf.dir(data),shelf.model(id)));
+            return;
+        }
         if(req==4){
             File games=shelf.dir(selected);
             task("Adding ROMs",()->completion=shelf.importGames(intent,null,games,"data"));

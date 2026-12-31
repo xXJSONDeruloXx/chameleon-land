@@ -32,6 +32,48 @@ CFG
         cp /tmp/retro.cfg "$RA_CONF"
 }
 ln -sfn /proc/self/fd /dev/fd
+if [ "$CHAMELEON" = rocknix ]; then
+    unset CHAMELEON
+    : >/etc/ld.so.preload
+    export HOME=/storage XDG_CONFIG_HOME=/storage/.config LD_LIBRARY_PATH=/usr/lib:/lib:/usr/lib/pulseaudio
+    export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe EGL_PLATFORM=surfaceless SDL_VIDEODRIVER=offscreen
+    ES=$XDG_CONFIG_HOME/emulationstation
+    mkdir -p "$ES" "$XDG_CONFIG_HOME/retroarch" "$XDG_CONFIG_HOME/system/configs" /storage/roms/bios
+    [ -e "$XDG_CONFIG_HOME/system/configs/system.cfg" ] || touch "$XDG_CONFIG_HOME/system/configs/system.cfg"
+    [ -e "$ES/es_settings.cfg" ] || cp -a /usr/config/emulationstation/. "$ES/"
+    [ ! -L "$ES/themes" ] || rm "$ES/themes"
+    mkdir -p "$ES/themes"
+    ln -sfn /usr/share/themes/es-theme-art-book-next "$ES/themes/es-theme-art-book-next"
+    grep -q ThemeSet "$ES/es_settings.cfg" || sed -i '/<config>/a\    <string name="ThemeSet" value="es-theme-art-book-next" />' "$ES/es_settings.cfg"
+    ln -sfn "$ES" /storage/.emulationstation
+    ln -sfn "$ES/es_systems.cfg" /etc/emulationstation/es_systems.cfg
+    sed 's|/usr/bin/runemu.sh .*</command>|/bin/sh /tmp/launch.sh %ROM% %SYSTEM%</command>|' /usr/config/emulationstation/es_systems.cfg >"$ES/es_systems.cfg"
+    RA_CONF=$XDG_CONFIG_HOME/retroarch/retroarch.cfg
+    [ -e "$RA_CONF" ] || cp /usr/config/retroarch/retroarch.cfg "$RA_CONF"
+    setup_sdl
+    cat >/tmp/launch.sh <<'GAME'
+case "$2" in
+    gb|gbc) core=gambatte ;;
+    gba) core=mgba ;;
+    nes) core=fceumm ;;
+    snes) core=snes9x ;;
+    megadrive) core=genesis_plus_gx ;;
+    psx) core=pcsx_rearmed ;;
+    *) exit 1 ;;
+esac
+export SDL_VIDEODRIVER=dummy ROCK_GAME=1
+cat >/tmp/extra.cfg <<'CFG'
+menu_driver = "rgui"
+savefile_directory = "/storage/roms/saves"
+savefiles_in_content_dir = "false"
+savestate_directory = "/storage/roms/savestates"
+system_directory = "/storage/roms/bios"
+config_save_on_exit = "false"
+CFG
+exec /usr/bin/retroarch -v -c /storage/.config/retroarch/retroarch.cfg --appendconfig /tmp/extra.cfg -L "/usr/lib/libretro/${core}_libretro.so" "$1" >/tmp/game.log 2>&1
+GAME
+    exec /usr/bin/emulationstation --windowed --resolution 640 480 --no-splash
+fi
 if [ "$CHAMELEON" = spruce ]; then
     unset CHAMELEON
     SD=/mnt/SDCARD

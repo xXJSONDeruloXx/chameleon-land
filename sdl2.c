@@ -30,7 +30,7 @@ static int (*peep)(void*,int,int,unsigned,unsigned);
 static int (*poll_event)(void*);
 static unsigned held;
 static int frontend;
-static int spruce;
+static int spruce,rock_es,rock_game;
 static int (*initialize_subsystem)(unsigned);
 static int flip_init(unsigned flags){
     setenv("SDL_VIDEODRIVER","dummy",1);
@@ -118,7 +118,11 @@ static void inject(void){
         int i=__builtin_ctz(edges);edges&=edges-1;
         unsigned down=(mask>>i)&1;
         unsigned event[16]={down?0x300:0x301,0,1,down,scans[i],codes[i]};
-        if(frontend==3){
+        if(rock_es){
+            static const unsigned map[]={29,4,229,40,82,81,80,79,27,22,20,26,6,25,58,42};
+            event[4]=map[i];
+            event[5]=i==2?0x400000e5:i==11?119:codes[i==0?8:i==8?0:i==1?9:i==9?1:i];
+        }else if(frontend==3){
             static const unsigned flip[]={224,226,228,40,82,81,80,79,44,225,43,42,75,78,41,230};
             event[4]=flip[i];event[5]=flip[i]==44?32:flip[i]==40?13:flip[i]==41?27:0x40000000|flip[i];
         }else if(frontend){
@@ -132,7 +136,7 @@ static void inject(void){
                 event[3]=(frontend==2&&(i==0||i==8)?1-joy[i]:joy[i])|(down<<8);
             }
         }
-        keys[frontend==3?event[4]:scans[i]]=down;
+        keys[frontend==3||rock_es?event[4]:scans[i]]=down;
         push(event);
     }
 }
@@ -160,13 +164,31 @@ static void frame(void *r){
     if(bus&&!output(r,&w,&h)&&w>0&&h>0&&w<=1920&&h<=1080){
         __atomic_add_fetch(bus+9,1,__ATOMIC_SEQ_CST);
         int full[4]={0,0,w,h};
-        if(spruce&&bus[20])memset((void*)(bus+1024),0,w*h*4);
-        int ok=readback(r,spruce?full:NULL,0x16762004,(void*)(bus+1024),4*w);
+        if((spruce&&bus[20])||rock_game)memset((void*)(bus+1024),0,w*h*4);
+        int ok=readback(r,spruce||rock_game?full:NULL,0x16762004,(void*)(bus+1024),4*w);
         bus[5]=w;bus[6]=h;
         __atomic_add_fetch(bus+9,1,__ATOMIC_RELEASE);
         if(!ok)__atomic_add_fetch(bus,1,__ATOMIC_RELEASE);
     }
     present(r);
+}
+static void (*rock_swap)(void*);
+static void (*pixels)(int,int,int,int,unsigned,unsigned,void*);
+static void rock_frame(void *window){
+    static uint32_t rgba[480][640];
+    if(bus&&pixels){
+        pace();
+        pixels(0,0,640,480,0x1908,0x1401,rgba);
+        __atomic_add_fetch(bus+9,1,__ATOMIC_SEQ_CST);
+        for(int y=0;y<480;y++)for(int x=0;x<640;x++){
+            uint32_t p=rgba[479-y][x];
+            bus[1024+y*640+x]=0xff000000|(p&0xff00)|((p&255)<<16)|((p>>16)&255);
+        }
+        bus[5]=640;bus[6]=480;
+        __atomic_add_fetch(bus+9,1,__ATOMIC_RELEASE);
+        __atomic_add_fetch(bus,1,__ATOMIC_RELEASE);
+    }
+    rock_swap(window);
 }
 int SDL_DYNAPI_entry(unsigned version,void **table,unsigned size){
     const char *platform=getenv("CHAMELEON");
@@ -196,6 +218,13 @@ int SDL_DYNAPI_entry(unsigned version,void **table,unsigned size){
     renderer=table[260];output=table[264];readback=table[304];present=table[305];
     mode=table[464];window=table[470];
     table[75]=pump_keys;table[76]=events;table[81]=next_key;table[176]=keyboard;
+    rock_game=getenv("ROCK_GAME")!=NULL;
+    if(!strcmp(program_invocation_short_name,"emulationstation")&&size>=524*sizeof(void*)){
+        rock_es=1;
+        pixels=dlsym(RTLD_DEFAULT,"glReadPixels");
+        rock_swap=table[522];table[522]=rock_frame;
+        return 0;
+    }
     table[260]=create_renderer;table[305]=frame;table[464]=display;table[470]=create_window;
     if(frontend==2&&size>=524*sizeof(void*)){
         table[515]=software_context;table[516]=select_context;table[523]=close_context;

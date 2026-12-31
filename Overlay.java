@@ -23,19 +23,26 @@ final class Overlay {
     }
     static final String MINI="TrimUI Smart Pro",NEXT="RG35XX-H / NextUI";
     static final String FLIP="Miyoo Flip",RGB="Powkiddy RGB30",SPRUCE="Miyoo Flip / spruceOS";
-    static String romDir(String model,String[] lib){return SPRUCE.equals(model)?lib[3]:lib[2];}
+    static final String ROCK="RK3566 Generic / ROCKNIX";
+    static String romPath(String model,String[] lib){
+        if(ROCK.equals(model))return new String[]{"gb","gbc","gba","nes","snes","megadrive","psx"}[Arrays.asList(LIBRARIES).indexOf(lib)];
+        return "Roms/"+(SPRUCE.equals(model)?lib[3]:lib[2]);
+    }
     static String platform(String model){
+        if(ROCK.equals(model))return "rocknix";
         if(SPRUCE.equals(model))return "spruce";
         return MINI.equals(model)?"tg5040":NEXT.equals(model)?"h700":FLIP.equals(model)?"my355":RGB.equals(model)?"rgb30":"";
     }
     static String medium(String model){
+        if(ROCK.equals(model))return "storage/roms";
         return RGB.equals(model)?"storage/roms":NEXT.equals(model)?"mnt/sdcard":supported(model)?"mnt/SDCARD":"mnt/mmc";
     }
     static String chip(String model){
+        if(ROCK.equals(model))return "Rockchip RK3566";
         return MINI.equals(model)?"Allwinner A133P":FLIP.equals(model)||SPRUCE.equals(model)||RGB.equals(model)?"Rockchip RK3566":"Allwinner H700";
     }
     static boolean supported(String model){return !platform(model).isEmpty();}
-    static String title(String model){return SPRUCE.equals(model)?"spruceOS":NEXT.equals(model)?"NextUI":supported(model)?"MinUI":"Supernova";}
+    static String title(String model){return ROCK.equals(model)?"ROCKNIX":SPRUCE.equals(model)?"spruceOS":NEXT.equals(model)?"NextUI":supported(model)?"MinUI":"Supernova";}
     static void cloneTree(File from,File to)throws IOException{
         if(Files.isSymbolicLink(from.toPath())){
             Files.createSymbolicLink(to.toPath(),Files.readSymbolicLink(from.toPath()));
@@ -62,6 +69,39 @@ final class Overlay {
         }
     }
     static void install(android.content.Context context,InputStream source,File slot,String model,File base,Consumer<String> status)throws Exception{
+        if(ROCK.equals(model)){
+            if(slot.getUsableSpace()<3200000000L)throw new IOException("Allow 3.2 GB free");
+            File payload=new File(slot,"SYSTEM"),root=new File(slot,"root");
+            RockDisk.extract(source,payload,status);
+            if(!root.mkdir())throw new IOException("Could not prepare system card");
+            status.accept("Extracting ROCKNIX programs and themes");
+            String lib=context.getApplicationInfo().nativeLibraryDir+"/";
+            ProcessBuilder pb=new ProcessBuilder(lib+"libproot.so","-r",base.getPath(),"-w","/","-b","/proc","-b","/dev/null","-b","/dev/urandom",
+                "-b",payload.getPath()+":/SYSTEM","-b",root.getPath()+":/unpacked",
+                "/usr/bin/unsquashfs","-no-xattrs","-no-progress","-processors","2","-d","/unpacked","/SYSTEM",
+                "bin","lib","etc","usr/lib/*.so*","usr/lib/dri","usr/lib/gconv","usr/lib/pulseaudio","usr/share/glvnd","usr/share/drirc.d","usr/share/themes",
+                "usr/share/fonts","usr/share/fontconfig","usr/share/retroarch-assets","usr/config/emulationstation","usr/config/retroarch",
+                "usr/bin/*.sh","usr/bin/es_*","usr/bin/emulationstation","usr/bin/retroarch");
+            for(String tool:"bash sh busybox cat mkdir ln ls chmod grep cp rm awk sed dirname basename touch env find tr cut head tail sort sync".split(" "))pb.command().add("usr/bin/"+tool);
+            for(String core:"gambatte mgba fceumm snes9x genesis_plus_gx pcsx_rearmed".split(" "))pb.command().add("usr/lib/libretro/"+core+"_libretro.*");
+            Map<String,String> env=pb.environment();env.clear();
+            env.put("PROOT_LOADER",lib+"libproot-loader.so");env.put("PROOT_TMP_DIR",context.getCacheDir().getPath());
+            env.put("PATH","/bin:/usr/bin");env.put("HOME","/root");env.put("LANG","C.UTF-8");
+            Process unpack=pb.directory(slot).redirectErrorStream(true).start();
+            String last="";
+            try(BufferedReader in=new BufferedReader(new InputStreamReader(unpack.getInputStream()))){
+                for(String line;(line=in.readLine())!=null;)if(!line.isEmpty())last=line;
+            }
+            int result=unpack.waitFor();
+            if(result!=0&&result!=2)throw new IOException("Extraction failed ("+result+") "+last);
+            for(String part:new String[]{"usr/bin/bash","usr/bin/emulationstation","usr/bin/retroarch","usr/lib/libretro/gambatte_libretro.so","usr/lib/ld-linux-aarch64.so.1"})
+                if(!Shelf.regular(new File(root,part)))throw new IOException("Missing "+part+" "+last);
+            for(String p:"dev/shm dev/input root sys tmp run proc mnt var/log storage/roms/saves storage/roms/savestates storage/.config storage/.cache".split(" "))new File(root,p).mkdirs();
+            for(String[] dirs:LIBRARIES)new File(root,medium(model)+"/"+romPath(model,dirs)).mkdirs();
+            Files.delete(payload.toPath());
+            new File(slot,"overlay").createNewFile();
+            return;
+        }
         boolean spruce=SPRUCE.equals(model);
         if(slot.getUsableSpace()<(spruce?4100000000L:1300000000L))throw new IOException(spruce?"Allow 4.1 GB free":"Allow 1.3 GB free");
         boolean next=model.equals(NEXT);

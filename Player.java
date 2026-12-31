@@ -137,9 +137,15 @@ public class Player extends Activity {
             if(games!=null&&Overlay.supported(system)){
                 for(String[] dirs:Overlay.LIBRARIES){
                     File libdir=new File(games,"ROMS/"+dirs[1]);libdir.mkdirs();
-                    pb.command().addAll(6,Arrays.asList("-b",libdir.getPath()+":/"+media+"/Roms/"+Overlay.romDir(system,dirs)));
+                    pb.command().addAll(6,Arrays.asList("-b",libdir.getPath()+":/"+media+"/"+Overlay.romPath(system,dirs)));
                 }
-                if(spruce&&shelf.pref.getBoolean(card+".saves",false)){
+                if(system.equals(Overlay.ROCK)&&shelf.pref.getBoolean(card+".saves",false)){
+                    for(String part:new String[]{"saves","savestates"}){
+                        File shared=new File(games,"States/ROCKNIX/"+part);
+                        shared.mkdirs();
+                        pb.command().addAll(6,Arrays.asList("-b",shared.getPath()+":/"+media+"/"+part));
+                    }
+                }else if(spruce&&shelf.pref.getBoolean(card+".saves",false)){
                     for(String part:new String[]{"saves","states"}){
                         File shared=new File(games,"States/spruceOS/"+part);
                         shared.mkdirs();
