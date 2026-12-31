@@ -118,6 +118,17 @@ java -cp out/rocktest io.github.jsonderulo.chameleonland.CheckRock /path/to/ROCK
 unsquashfs -s out/rocktest/SYSTEM
 ```
 
+### KNULLI disk reader (host test only)
+
+Download all three RG35XX-H 7z volumes from [Gladiator II](https://github.com/knulli-cfw/distribution/releases/tag/20250813). Extract the first volume with 7-Zip alongside the others to get the compressed SD image. After compiling CheckRock as above, run
+
+```sh
+java -cp out/rocktest io.github.jsonderulo.chameleonland.CheckRock knulli-h700-rg35xx-h-gladiator-ii-20250813.img.gz out/rocktest/BATOCERA knulli
+unsquashfs -s out/rocktest/BATOCERA
+```
+
+The reader verifies the original image hash, selects GPT partition 3 and follows the FAT directory to `boot/batocera`. The extracted SquashFS payload measured 2,111,131,648 bytes with SHA-256 `a9e059e06bdf37dbc6b364bfc8ac5489092b2fd86dc85a832d25ef626dc17873`. Its EmulationStation and RetroArch binaries are ARM64. Android launch support is pending.
+
 The reader checks the GPT, FAT32 geometry, contiguous file chain, SquashFS magic and release SHA-256. The test extraction was 1,443,495,936 bytes. Its MD5 matched the card's SYSTEM.MD5 (`eafac6ded2784ce9f6c4152d7d28e577`). A truncated download left no partial payload and a pre-existing output was refused.
 
 ### Android app
