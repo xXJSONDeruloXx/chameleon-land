@@ -1,0 +1,24 @@
+--- a/src/egl/main/eglapi.c
++++ b/src/egl/main/eglapi.c
+@@ -469,3 +469,4 @@
+    case EGL_PLATFORM_DEVICE_EXT:
+-      disp = _eglGetDeviceDisplay(native_display, attrib_list);
++      /* SDL offscreen enumerates EGL devices. KGSL uses surfaceless EGL. */
++      disp = _eglGetSurfacelessDisplay(NULL, attrib_list);
+       break;
+--- a/src/egl/main/egldevice.c
++++ b/src/egl/main/egldevice.c
+@@ -500,6 +500,13 @@
+ #ifdef HAVE_SWRAST
+    swrast = devs;
+ #else
++   /* A Zink-only KGSL build has no DRM nodes. Expose the default display
++    * to SDL offscreen only after the application's EGL render probe. */
++   if (getenv("CHAM_GL") && !request_software && num_devs == 1) {
++      *num_devices = 1;
++      if (devices) devices[0] = devs;
++      goto out;
++   }
+    swrast = NULL;
+    num_devs--;
+ #endif

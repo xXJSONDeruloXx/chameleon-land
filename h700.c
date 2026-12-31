@@ -29,7 +29,7 @@ void swap_core(volatile uint32_t *bus){
     __atomic_add_fetch(bus+9,1,__ATOMIC_SEQ_CST);
     for(int i=0;i<width*height;i++){
         uint32_t c=pixels[i];
-        bus[1024+i]=0xff000000|(c&0xff00)|((c&255)<<16)|((c>>16)&255);
+        bus[1024+i]=0xff000000|c;
     }
     bus[5]=width;bus[6]=height;
     __atomic_add_fetch(bus+9,1,__ATOMIC_RELEASE);

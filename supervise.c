@@ -93,7 +93,10 @@ int main(int argc,char **argv){
             if(memcmp(previous,page,sizeof(previous))){
                 memcpy(previous,page,sizeof(previous));
                 __atomic_add_fetch(bus+9,1,__ATOMIC_SEQ_CST);
-                for(int i=0;i<640*480;i++)bus[1024+i]=previous[640*480-1-i]|0xff000000;
+                for(int i=0;i<640*480;i++){
+                    unsigned bgra=previous[640*480-1-i];
+                    bus[1024+i]=0xff000000|(bgra&0xff00)|((bgra&255)<<16)|((bgra>>16)&255);
+                }
                 bus[5]=640;bus[6]=480;
                 __atomic_add_fetch(bus+9,1,__ATOMIC_RELEASE);
                 __atomic_add_fetch(bus,1,__ATOMIC_RELEASE);

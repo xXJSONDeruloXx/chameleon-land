@@ -7,6 +7,19 @@ $jar = Join-Path $env:ANDROID_HOME 'platforms\android-35\android.jar'
 $keys = Join-Path $env:LOCALAPPDATA 'ChameleonLandSigning'
 New-Item -Force -ItemType Directory $keys,out | Out-Null
 if(!(Test-Path out/lib/arm64-v8a/libproot.so)){wsl bash native.sh}
+$driver='DD-Turnip-v1.8.0'
+New-Item -Force -ItemType Directory out/sources,out/system/licenses | Out-Null
+foreach($file in "$driver-source.tar.xz","$driver.zip"){
+    if(!(Test-Path "out/sources/$file")){
+        gh release download $driver -R Droid-Deck/Drivers-CI -p $file -D out/sources
+    }
+}
+if((Get-FileHash "out/sources/$driver.zip").Hash -ne '5ce0da5e1e542d17bb58b8f033abd6f012c64c08d931f345e3bcfe8c5ba832c3'){throw 'Driver archive digest mismatch'}
+tar -xf "out/sources/$driver.zip" -C out/system/licenses NOTICE LICENSES
+$gpu=Get-Item out/system/gpu/check -ErrorAction SilentlyContinue
+if(!$gpu -or (Get-Item gpu.sh,offscreen.patch,eglcheck.c | Where-Object LastWriteTimeUtc -gt $gpu.LastWriteTimeUtc)){
+    wsl bash gpu.sh
+}
 if (!(Test-Path "$keys\release.jks")) {
     $secret=[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
     ConvertTo-SecureString $secret -AsPlainText -Force | ConvertFrom-SecureString | Set-Content "$keys\password"
@@ -23,6 +36,11 @@ try {
     wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 panel.c -o out/system/panel.so -ldl
     wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 h700.c -o out/system/h700.so
     wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 rgb30.c -o out/system/rgb30.so -ldl
+    $snap=Get-Item out/system/suspend/mtcp_restart -ErrorAction SilentlyContinue
+    if(!$snap -or (Get-Item suspend.sh,suspend.patch,cross.py | Where-Object LastWriteTimeUtc -gt $snap.LastWriteTimeUtc)){
+        wsl bash suspend.sh
+    }
+    Copy-Item checkpoint.sh out/system/
     Copy-Item boot.sh out/system/
     Copy-Item profiles.txt out/system/
     Copy-Item ark.idx out/system/

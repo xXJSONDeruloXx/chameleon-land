@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <stdio.h>
 #include <stdint.h>
 #include <sys/mman.h>
 #include <fcntl.h>
@@ -32,9 +33,10 @@ static unsigned held;
 static int frontend;
 static int spruce,rock_es,rock_game;
 static int (*initialize_subsystem)(unsigned);
+static int accelerated;
 static int flip_init(unsigned flags){
-    setenv("SDL_VIDEODRIVER","dummy",1);
-    setenv("SDL_RENDER_DRIVER","software",1);
+    setenv("SDL_VIDEODRIVER",accelerated?"offscreen":"dummy",1);
+    setenv("SDL_RENDER_DRIVER",accelerated?"opengles2":"software",1);
     setenv("SDL_AUDIODRIVER","dummy",1);
     return initialize_subsystem(flags);
 }
@@ -157,7 +159,29 @@ static int display(int id,int *m){int rc=mode(id,m);if(!rc){m[1]=640;m[2]=480;}r
 static void *create_window(const char *name,int x,int y,int w,int h,unsigned flags){
     return window(name,x,y,w>0?w:640,h>0?h:480,flags&~0x1003U);
 }
-static void *create_renderer(void *win,int index,unsigned flags){return renderer(win,-1,1|(flags&8));}
+static void report_gpu(void){
+    const char *(*get)(unsigned)=dlsym(RTLD_DEFAULT,"glGetString");
+    if(!get){
+        void *gles=dlopen("libGLESv2.so.2",RTLD_LAZY);
+        if(gles)get=dlsym(gles,"glGetString");
+    }
+    const char *name=get?get(0x1f01):NULL;
+    if(name){
+        int fd=open("/tmp/gpu.active",O_CREAT|O_TRUNC|O_WRONLY|O_NOFOLLOW,0600);
+        if(fd>=0){
+            dprintf(fd,"GL renderer %s %s\n",program_invocation_short_name,name);
+            close(fd);
+        }
+    }
+}
+static void *create_renderer(void *win,int index,unsigned flags){
+    if(accelerated){
+        void *r=renderer(win,-1,2|(flags&8));
+        if(r){report_gpu();return r;}
+        setenv("SDL_RENDER_DRIVER","software",1);
+    }
+    return renderer(win,-1,1|(flags&8));
+}
 static void pace(void){
     static int64_t next;
     struct timespec ts;
@@ -185,13 +209,15 @@ static void (*rock_swap)(void*);
 static void (*pixels)(int,int,int,int,unsigned,unsigned,void*);
 static void rock_frame(void *window){
     static uint32_t rgba[480][640];
+    static int reported;
+    if(!reported){report_gpu();reported=1;}
     if(bus&&pixels){
         pace();
         pixels(0,0,640,480,0x1908,0x1401,rgba);
         __atomic_add_fetch(bus+9,1,__ATOMIC_SEQ_CST);
         for(int y=0;y<480;y++)for(int x=0;x<640;x++){
             uint32_t p=rgba[479-y][x];
-            bus[1024+y*640+x]=0xff000000|(p&0xff00)|((p&255)<<16)|((p>>16)&255);
+            bus[1024+y*640+x]=0xff000000|p;
         }
         bus[5]=640;bus[6]=480;
         __atomic_add_fetch(bus+9,1,__ATOMIC_RELEASE);
@@ -203,6 +229,11 @@ int SDL_DYNAPI_entry(unsigned version,void **table,unsigned size){
     const char *platform=getenv("CHAMELEON");
     if(platform)frontend=!strcmp(platform,"h700")?2:!strcmp(platform,"my355")?3:(!strcmp(platform,"rgb30")||!strcmp(platform,"my282"))?4:1;
     if(frontend){setenv("SDL_VIDEODRIVER","dummy",1);setenv("SDL_AUDIODRIVER","dummy",1);}
+    if(getenv("CHAM_GL")&&(!strcmp(program_invocation_short_name,"retroarch")||!strcmp(program_invocation_short_name,"ra64.universal"))){
+        accelerated=1;
+        setenv("SDL_VIDEODRIVER","offscreen",1);
+        setenv("SDL_RENDER_DRIVER","opengles2",1);
+    }
     void *sdl=dlopen("libSDL2-2.0.so.0",RTLD_NOW|RTLD_LOCAL);
     int (*fill)(unsigned,void**,unsigned)=sdl?dlsym(sdl,"SDL_DYNAPI_entry"):NULL;
     if(!fill||size<471*sizeof(void*)||fill(version,table,size))return -1;

@@ -136,6 +136,181 @@ public class Player extends Activity {
             Files.move(temp.toPath(),new File(dir,key).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         }finally{temp.delete();}
     }
+    void bindA30Core(ProcessBuilder pb,String core)throws IOException{
+        String path="/mnt/SDCARD/.system/my282/cores/"+core+"_libretro.so";
+        File source=local("root"+path);
+        if(!Shelf.regular(source))return;
+        byte[] bytes=Files.readAllBytes(source.toPath());
+        ByteBuffer elf=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        // These ARM32 objects request an executable stack. Android requires a non-executable stack.
+        if(bytes.length<52||elf.getInt(0)!=0x464c457f||elf.get(4)!=1||elf.getShort(18)!=40||elf.getShort(42)!=32)return;
+        int start=elf.getInt(28),count=Short.toUnsignedInt(elf.getShort(44));
+        if(start<52||start>bytes.length-count*32)return;
+        for(int i=start;i<start+count*32;i+=32){
+            if(elf.getInt(i)!=0x6474e551||elf.getInt(i+24)!=7)continue;
+            elf.putInt(i+24,6);
+            File copy=local("root/run/"+core+".so");
+            Files.deleteIfExists(copy.toPath());
+            Files.write(copy.toPath(),bytes,StandardOpenOption.CREATE_NEW);
+            pb.command().addAll(6,Arrays.asList("-b",copy.getPath()+":"+path));
+            return;
+        }
+    }
+    boolean gpuCapable(){
+        return new File("/dev/kgsl-3d0").exists()&&!Overlay.needs32(system);
+    }
+    void prepareGpu(ProcessBuilder pb)throws IOException{
+        if(!gpuCapable()||!shelf.pref.getBoolean(unit+".gpu",true))return;
+        File loader=local("root/usr/lib/libvulkan.so.1");
+        if(!loader.exists()||Overlay.needsMesa(system)){
+            loader=null;
+            for(String id:shelf.list(false)){
+                if(Overlay.supported(shelf.model(id)))continue;
+                File source=new File(shelf.dir(id),"root/usr/lib/libvulkan.so.1");
+                if(source.exists()){loader=source;break;}
+            }
+        }
+        if(loader==null)return;
+        File driver=local("root/gpu");
+        if(!driver.mkdir()&&!Shelf.folder(driver))return;
+        String[] files=getAssets().list("gpu");
+        if(files==null||files.length==0)return;
+        for(String name:files)try(InputStream in=getAssets().open("gpu/"+name)){
+            File dest=new File(driver,name);
+            Files.copy(in,dest.toPath(),StandardCopyOption.REPLACE_EXISTING);
+            if(name.equals("check"))dest.setExecutable(true,true);
+        }
+        Files.copy(loader.toPath(),new File(driver,"libvulkan.so.1").toPath(),StandardCopyOption.REPLACE_EXISTING);
+        pb.command().addAll(6,Arrays.asList("-b","/dev/kgsl-3d0"));
+        pb.environment().put("TRY_GPU","1");
+    }
+    volatile boolean saving;
+    volatile ProcessBuilder checkpoint;
+    static boolean portable(String model){
+        return Overlay.MINI.equals(model)||Overlay.FLIP.equals(model)||Overlay.NEXT.equals(model);
+    }
+    static boolean canSave(String model){
+        return (!Overlay.supported(model)||portable(model))
+            &&android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE)==4096;
+    }
+    static String identity(Shelf s,String id){
+        return "12/"+s.game(id)+"/"+s.pref.getBoolean(id+".saves",false);
+    }
+    static boolean compatible(Shelf s,String id){
+        File f=new File(s.dir(id),"root/cham-snap/ready");
+        try{return Shelf.regular(f)&&f.length()<256&&new String(Files.readAllBytes(f.toPath())).equals(identity(s,id));}
+        catch(IOException e){return false;}
+    }
+    void reconnectPanel(File state)throws IOException{
+        // Static menus may wait for input before redrawing the shared framebuffer.
+        File[] dirs=state.listFiles(f->Shelf.folder(f)&&f.getName().endsWith("_files"));
+        if(dirs==null)return;
+        for(File folder:dirs){
+            File[] frames=folder.listFiles(f->Shelf.regular(f)&&f.getName().startsWith("panel_")&&f.length()==bus.capacity());
+            if(frames==null||frames.length==0)continue;
+            try(RandomAccessFile file=new RandomAccessFile(frames[0],"r")){
+                ByteBuffer src=file.getChannel().map(FileChannel.MapMode.READ_ONLY,0,file.length()).order(ByteOrder.LITTLE_ENDIAN);
+                int w=src.getInt(20),h=src.getInt(24);
+                if(w<=0||h<=0||w>1920||h>1080)continue;
+                src.position(4096).limit(4096+4*w*h);
+                bus.position(4096);bus.put(src);bus.putInt(20,w);bus.putInt(24,h);bus.putInt(0,1);
+                return;
+            }
+        }
+    }
+    void prepareDisk(ProcessBuilder pb,boolean restore)throws IOException{
+        File dir=local("root/cham-snap");
+        if(restore&&!compatible(shelf,card))throw new IOException("Incompatible suspend data");
+        if(!restore)Card.cleanup(dir);
+        File state=new File(dir,"state"),prior=new File(dir,"previous");
+        if(restore&&Shelf.folder(prior)&&!Shelf.regular(new File(state,"complete"))){
+            Card.cleanup(state);
+            Files.move(prior.toPath(),state.toPath());
+        }
+        if(restore)reconnectPanel(state);
+        state.mkdirs();
+        new File(dir,"bin").mkdirs();
+        new File(dir,"lib/dmtcp").mkdirs();
+        for(String asset:getAssets().list("suspend")){
+            if(asset.startsWith("COPYING"))continue;
+            File dest=new File(dir,(asset.endsWith(".so")?"lib/dmtcp/":"bin/")+asset);
+            try(InputStream in=getAssets().open("suspend/"+asset)){
+                Files.copy(in,dest.toPath(),StandardCopyOption.REPLACE_EXISTING);
+                dest.setExecutable(true,true);
+            }
+        }
+        try(InputStream in=getAssets().open("checkpoint.sh")){
+            Files.copy(in,local("root/checkpoint.sh").toPath(),StandardCopyOption.REPLACE_EXISTING);
+        }
+        if(!Overlay.supported(system)){
+            File shim=new File(dir,"bin/retroarch");
+            Files.write(shim.toPath(),"#!/bin/sh\nexec /bin/sh /checkpoint.sh /usr/bin/retroarch \"$@\"\n".getBytes());
+            shim.setExecutable(true,true);
+            String script="/opt/muos/script/var/boot.sh";
+            File shadow=new File(dir,"boot.sh");
+            String src=new String(Files.readAllBytes(local("root"+script).toPath()));
+            Files.write(shadow.toPath(),src.replace("\"/opt/muos/frontend/module/$MODULE\" \"$@\"",
+                "/bin/sh /checkpoint.sh \"/opt/muos/frontend/module/$MODULE\" \"$@\"").getBytes());
+            String pickles="/opt/muos/script/launch/mu-general.sh";
+            File adapter=new File(dir,"pickles.sh");
+            String mux="/opt/muos/frontend/module/muxretro";
+            Files.write(adapter.toPath(),new String(Files.readAllBytes(local("root"+pickles).toPath())).replace(mux,"/bin/sh /checkpoint.sh "+mux).getBytes());
+            adapter.setExecutable(true,true);
+            pb.command().addAll(6,Arrays.asList("-b",adapter+":"+pickles));
+            pb.command().addAll(6,Arrays.asList("-b",shadow+":"+script));
+        }else{
+            for(String bin:new String[]{"minui.elf","nextui.elf","minarch.elf"}){
+                File shim=new File(dir,"bin/"+bin);
+                Files.write(shim.toPath(),("#!/bin/sh\nexec /bin/sh /checkpoint.sh \"$SYSTEM_PATH/bin/"+bin+"\" \"$@\"\n").getBytes());
+                shim.setExecutable(true,true);
+            }
+        }
+        String root=local("root").getPath();
+        pb.command().addAll(6,Arrays.asList("-b",root,"-b",root.replace("/data/user/0/","/data/data/")));
+        File token=new File(dir,"session");
+        if(!restore)Files.write(token.toPath(),UUID.randomUUID().toString().getBytes());
+        pb.environment().put("CHAM_SESSION",new String(Files.readAllBytes(token.toPath())));
+        if(restore)pb.environment().put("RESTORE","1");
+        ArrayList<String> command=new ArrayList<>(pb.command().subList(1,pb.command().size()-3));
+        command.addAll(Arrays.asList("/bin/sh","/checkpoint.sh","save"));
+        checkpoint=new ProcessBuilder(command).directory(home).redirectErrorStream(true).redirectOutput(local("suspend.log"));
+        checkpoint.environment().clear();
+        checkpoint.environment().putAll(pb.environment());
+        checkpoint.environment().put("PATH","/bin:/usr/bin");
+    }
+    void saveDisk(){
+        if(saving||checkpoint==null||closed)return;
+        saving=true;
+        suspended=false;
+        pause();
+        toast("Saving program memory…");
+        worker.execute(()->{
+            File dir=local("root/cham-snap"),state=new File(dir,"state"),ready=new File(dir,"ready");
+            File prior=new File(dir,"previous");
+            boolean moved=false;
+            try{
+                if(dir.getUsableSpace()<512L*1024*1024)throw new IOException("Free 512 MB to suspend");
+                if(!Shelf.regular(new File(dir,"port")))throw new IOException("Open a supported menu or game first");
+                Card.cleanup(prior);
+                Files.move(state.toPath(),prior.toPath());moved=true;
+                Files.createDirectory(state.toPath());
+                java.lang.Process cmd=checkpoint.start();
+                if(!cmd.waitFor(30,TimeUnit.SECONDS)){cmd.destroyForcibly();throw new IOException("Checkpoint timed out");}
+                File[] files=state.listFiles(f->f.getName().endsWith(".dmtcp")&&Shelf.regular(f)&&f.length()>4096);
+                if(cmd.exitValue()!=0||files==null||files.length==0)throw new IOException("This program could not suspend");
+                Files.createFile(new File(state,"complete").toPath());
+                File tmp=new File(dir,"ready.tmp");
+                Files.write(tmp.toPath(),identity(shelf,card).getBytes());
+                Files.move(tmp.toPath(),ready.toPath(),StandardCopyOption.ATOMIC_MOVE);
+                moved=false;
+                main.post(()->{toast("Saved to system card");finish();});
+                Card.cleanup(prior);
+            }catch(Exception e){
+                if(moved)try{Card.cleanup(state);Files.move(prior.toPath(),state.toPath());}catch(IOException failure){ready.delete();}
+                toast(e.getMessage());saving=false;
+            }
+        });
+    }
     void boot(){
         try{
             message("Starting "+Overlay.title(system));
@@ -169,6 +344,8 @@ public class Player extends Activity {
                 pb.command().addAll(8,Arrays.asList("-b",local("root/run/cpuinfo").getPath()+":/proc/cpuinfo"));
                 pb.command().addAll(6,Arrays.asList("-b",local("root/usr/lib/libSDL2-2.0.so.0.3200.10").getPath()+":/mnt/SDCARD/App/PyUI/dll/libSDL2-2.0.so"));
             }
+            if(system.equals(Overlay.A30))
+                for(String core:new String[]{"gpsp","picodrive","pcsx_rearmed"})bindA30Core(pb,core);
             if(system.equals(Overlay.NEXT))
                 pb.command().addAll(6,Arrays.asList("-b",local("root/usr/lib/libSDL2-2.0.so.0.3200.10").getPath()+":/mnt/sdcard/.system/h700/lib/libSDL2-2.0.so.0"));
             if(games!=null&&Overlay.supported(system)){
@@ -231,6 +408,11 @@ public class Player extends Activity {
             if(Overlay.batFamily(system))env.put("LD_LIBRARY_PATH","/compat:/lib:/usr/lib");
             if(Overlay.ARK.equals(system))env.put("LD_LIBRARY_PATH","/compat:/usr/lib/aarch64-linux-gnu:/usr/lib:/usr/local/lib:/usr/lib/aarch64-linux-gnu/pulseaudio");
             if(spruce)env.put("SPRUCE_INPUT","1");
+            boolean restore=getIntent().getBooleanExtra("restore",false);
+            if(getIntent().getBooleanExtra("discard",false))Card.cleanup(local("root/cham-snap"));
+            if(!restore&&Shelf.regular(local("root/cham-snap/ready")))throw new IOException("Resume or discard this session from the workbench");
+            if(canSave(system)&&(restore||shelf.pref.getBoolean(unit+".disk",false)))prepareDisk(pb,restore);
+            else try{prepareGpu(pb);}catch(IOException e){android.util.Log.w("Card","Using software graphics",e);}
             guest=pb.directory(home).redirectErrorStream(true).redirectOutput(local("boot.log")).start();
             if(closed||isDestroyed()){guest.destroy();return;}
             main.post(()->{pause();draw();new Thread(this::audio,"SDL playback").start();});
@@ -303,14 +485,30 @@ public class Player extends Activity {
         }
         panel.postOnAnimation(this::draw);
     }
+    String rendererStatus(){
+        if(checkpoint!=null)return "Disk suspend  ·  Software";
+        File log=local("root/tmp/gpu.active");
+        if(Shelf.regular(log)&&log.length()<512)try{
+            String line=new String(Files.readAllBytes(log.toPath())).trim();
+            if(line.contains("zink")&&line.startsWith("GL renderer "))return "Adreno  ·  "+line.split(" ")[2];
+        }catch(IOException ignored){}
+        return "Software";
+    }
     void controls(){
-        if(dialog||guest==null)return;
+        if(dialog||guest==null||saving)return;
         dialog=true;pause();
         String toggle=pad.getVisibility()==0?"Hide controls":"Show controls";
-        String state=suspended?"Resume":"Suspend";
-        AlertDialog menu=new AlertDialog.Builder(this).setTitle("chameleon-land   /   "+Overlay.title(system))
-            .setItems(Overlay.supported(system)?new String[]{state,"Import ROM","Exit to workbench",toggle}:new String[]{state,"Import ROM or trusted PortMaster ZIP","Exit to workbench","Pickles quicksave","Pickles quickload","Exit Pickles",toggle},(d,i)->{
-                if(i==6||i==3&&Overlay.supported(system)){shelf.pref.edit().putBoolean(unit+".pad",pad.getVisibility()!=0).apply();position();return;}
+        String state=suspended?"Resume":"Pause in memory";
+        List<String> actions=new ArrayList<>(Arrays.asList(state,Overlay.supported(system)?"Import ROM":"Import ROM or trusted PortMaster ZIP","Exit to workbench"));
+        if(!Overlay.supported(system))Collections.addAll(actions,"Pickles quicksave","Pickles quickload","Exit Pickles");
+        int toggleIndex=actions.size();
+        actions.add(toggle);
+        int diskIndex=actions.size();
+        if(checkpoint!=null)actions.add("Suspend to disk and exit");
+        AlertDialog menu=new AlertDialog.Builder(this).setTitle(Overlay.title(system)+"  /  "+rendererStatus())
+            .setItems(actions.toArray(new String[0]),(d,i)->{
+                if(i==diskIndex){saveDisk();return;}
+                if(i==toggleIndex){shelf.pref.edit().putBoolean(unit+".pad",pad.getVisibility()!=0).apply();position();return;}
                 if(i==0)suspended=!suspended;
                 if(i==1)pick(2);
                 if(i==2)finish();
@@ -343,13 +541,16 @@ public class Player extends Activity {
             .setContentTitle(Overlay.title(system)+"  ·  "+(suspended?"Suspended":background||dialog?"Paused":"Running"))
             .setContentText("Back = Function   •   Hold the screen for controls")
             .setContentIntent(launch("resume")).setOngoing(true).setOnlyAlertOnce(true);
-        if(!suspended)b.addAction(0,"Suspend",PendingIntent.getBroadcast(this,0,new Intent(this,Pause.class),PendingIntent.FLAG_IMMUTABLE));
-        b.addAction(0,"Resume",launch("resume")).addAction(0,"Controls",launch("controls"));
+        if(checkpoint!=null&&!saving)b.addAction(0,"Save & exit",launch("disk"));
+        if(!suspended&&!saving)b.addAction(0,"Pause",PendingIntent.getBroadcast(this,0,new Intent(this,Pause.class),PendingIntent.FLAG_IMMUTABLE));
+        if(suspended||background)b.addAction(0,"Resume",launch("resume"));
+        b.addAction(0,"Controls",launch("controls"));
         nm.notify(1,b.build());
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         if("resume".equals(intent.getAction())){suspended=false;pause();}
+        if("disk".equals(intent.getAction()))saveDisk();
         if("controls".equals(intent.getAction()))controls();
     }
     @Override public void onRequestPermissionsResult(int r,String[] names,int[] results){

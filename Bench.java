@@ -298,9 +298,21 @@ public class Bench extends Activity {
     void device(String id){
         String model=shelf.model(id);
         List<String> options=new ArrayList<>(Arrays.asList("Name this handheld","Shell shape","Shell finish","Display bounds","Orientation","Use image defaults","Choose another handheld","Build another like this"));
+        options.add("Adreno acceleration   /   "+(shelf.pref.getBoolean(id+".gpu",true)?"Auto":"Off"));
+        options.add("Disk suspend (beta)   /   "+(shelf.pref.getBoolean(id+".disk",false)?"On · software graphics":"Off"));
         if(id.startsWith("unit:"))options.add("Remove handheld");
         menu("Device   /   "+Shelf.hardware(model),options,i->{
             if(i==8){
+                shelf.pref.edit().putBoolean(id+".gpu",!shelf.pref.getBoolean(id+".gpu",true)).apply();
+                toast("Graphics preference updated for the next launch");return;
+            }
+            if(i==9){
+                if(android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE)!=4096){toast("Disk suspend requires 4 KB memory pages");return;}
+                boolean on=!shelf.pref.getBoolean(id+".disk",false);
+                shelf.pref.edit().putBoolean(id+".disk",on).apply();
+                toast(on?"Experimental · Supernova, MinUI on Flip and Smart Pro, and NextUI. Save in game too.":"Disk suspend off");return;
+            }
+            if(i==10){
                 new AlertDialog.Builder(this).setTitle("Remove "+shelf.label(id)+"?")
                     .setMessage("This clears the handheld’s settings and controls. All system cards, games and saves stay on the shelf.")
                     .setNegativeButton("Cancel",null).setPositiveButton("Remove handheld",(d,w)->{shelf.forgetUnit(id);go(0);}).show();return;
@@ -310,7 +322,7 @@ public class Bench extends Activity {
             if(i==0){ask("Handheld name",shelf.pref.getString(id+".device",model.split(" / ")[0]),v->{shelf.set(id+".device",v);showPage();});return;}
             if(i==5){
                 SharedPreferences.Editor edit=shelf.pref.edit();
-                for(String key:new String[]{"device","form","color","screen","orientation"})edit.remove(id+"."+key);
+                for(String key:new String[]{"device","form","color","screen","orientation","gpu","disk"})edit.remove(id+"."+key);
                 edit.apply();orient(id);showPage();return;
             }
             if(i==3){
@@ -378,7 +390,18 @@ public class Bench extends Activity {
                 return;
             }
         }
-        startActivity(new Intent(this,Player.class).putExtra("card",id));
+        Intent play=new Intent(this,Player.class).putExtra("card",id);
+        File marker=new File(shelf.dir(id),"root/cham-snap/ready");
+        if(Player.canSave(model)&&Shelf.regular(marker)){
+            boolean matches=Player.compatible(shelf,id);
+            AlertDialog.Builder choice=new AlertDialog.Builder(this).setTitle("Suspended session")
+                .setMessage(matches?"Resume the saved program or discard it and boot fresh?":"Reinsert the original games card and restore its save settings to resume.")
+                .setNegativeButton("Cancel",null)
+                .setNeutralButton("Discard and boot",(d,i)->startActivity(play.putExtra("discard",true)));
+            if(matches)choice.setPositiveButton("Resume",(d,i)->startActivity(play.putExtra("restore",true)));
+            choice.show();return;
+        }
+        startActivity(play);
     }
     void chooseData(String id){
         ArrayList<String> ids=shelf.list(true);ArrayList<String> opts=new ArrayList<>();
@@ -503,7 +526,7 @@ public class Bench extends Activity {
             LinearLayout item=row(true);item.setPadding(dp(8),dp(5),dp(8),dp(5));
             put(item,new Deck(this,name,null),dp(98),dp(70),0,3);
             LinearLayout label=row(false);
-            String choices=name.equals("RG35XX-H")?"muOS  •  NextUI  •  KNULLI  •  Batocera":name.equals(Overlay.A30)?"MinUI   ·   ARM32 required":name.equals(Overlay.FLIP)?"MinUI  •  spruceOS":Overlay.supported(name)?Overlay.title(name):name.equals("RG35XX-SP")?"muOS":"muOS (experimental)";
+            String choices=name.equals("RG35XX-H")?"muOS  •  NextUI  •  KNULLI  •  Batocera":name.equals(Overlay.A30)?"MinUI   ·   ARM32 required":name.equals(Overlay.FLIP)?"MinUI  •  spruceOS":Overlay.supported(name)?Overlay.title(name):"muOS";
             label.addView(text(retail(name),17,INK,true));
             label.addView(text(Overlay.chip(name)+"   /   "+Deck.resolution(name),12,0xff536362,false));
             label.addView(text(name.equals(Overlay.RGB)?"MinUI  •  ArkOS":name.equals(Overlay.ALLIUM)?"Allium  •  Onion GameSwitcher":choices,13,INK,true));
@@ -591,7 +614,7 @@ public class Bench extends Activity {
         List<String> devices=new ArrayList<>(shelf.hashes.keySet());
         devices.remove("RG35XX-H");devices.add(0,"RG35XX-H");
         List<String> captions=new ArrayList<>();
-        for(String name:devices)captions.add(name+"    "+Deck.resolution(name)+(name.matches("RG35XX-(H|SP)")?"    Tested":"    Experimental"));
+        for(String name:devices)captions.add(name+"    "+Deck.resolution(name)+(name.matches("RG35XX-(H|SP)")?"    GB tested":"    GBA tested"));
         menu("Select the image’s target",captions,i->image(devices.get(i)));
     }
     void image(String name){

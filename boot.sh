@@ -14,6 +14,22 @@ fi
 export SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy SDL_RENDER_DRIVER=software
 export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 export SDL_DYNAMIC_API=/sdl2.so
+rm -f /tmp/gpu.active
+enable_gpu(){
+    export MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink EGL_PLATFORM=surfaceless
+    export VK_DRIVER_FILES=/gpu/kgsl.json VK_ICD_FILENAMES=/gpu/kgsl.json
+    export LD_LIBRARY_PATH=/gpu:$LD_LIBRARY_PATH
+    unset LIBGL_ALWAYS_SOFTWARE
+}
+if [ "$TRY_GPU" = 1 ] && (enable_gpu; /gpu/check) >/tmp/renderer 2>/tmp/gpu.log; then
+    ln -sfn libGLESv2.so.2 /gpu/libmali.so.0
+    ln -sfn libGLESv1_CM.so.1 /gpu/libmali.so.1
+    export CHAM_GL=1
+    enable_gpu
+    cat /tmp/renderer
+else
+    echo Software >/tmp/renderer
+fi
 setup_sdl(){
     cat >/tmp/chameleon.cfg <<'CFG'
 video_driver = "sdl2"
@@ -88,8 +104,12 @@ if [ "$CHAMELEON" = rocknix ] || [ "$CHAMELEON" = knulli ] || [ "$CHAMELEON" = a
     [ -e "$RA_CONF" ] || cp /usr/config/retroarch/retroarch.cfg "$RA_CONF"
     fi
     unset CHAMELEON
+    if [ "$CHAM_GL" = 1 ]; then enable_gpu; fi
     setup_sdl
     cat >/tmp/launch.sh <<'GAME'
+case "${1%/*}" in
+    /roms/snes|/roms/nes) set -- "$1" "$(basename "${1%/*}")" ;;
+esac
 case "$2" in
     gb|gbc) core=gambatte ;;
     gba) core=mgba ;;
@@ -200,6 +220,7 @@ if [ "$CHAMELEON" = spruce ]; then
     export PYTHONUNBUFFERED=1 PYSDL2_DLL_PATH=$SD/App/PyUI/dll FILE_WATCH_EVENT_TYPE=POLLING
     export PATH=$SD/spruce/flip/bin:$SD/spruce/bin64:/usr/bin:/bin
     export LD_LIBRARY_PATH=$SD/spruce/flip/lib:/usr/lib:/lib
+    if [ "$CHAM_GL" = 1 ]; then enable_gpu; fi
     mkdir -p /usr/miyoo/bin /userdata/cfg /appconfigs /config "$SD/Saves/spruce" /sys/class/backlight/backlight /sys/class/gpio
     ln -sfn python3.10 "$PYTHONHOME/bin/MainUI"
     for i in 0 2 5; do [ -p /dev/input/event$i ] || mkfifo /dev/input/event$i; done
@@ -213,6 +234,11 @@ if [ "$CHAMELEON" = spruce ]; then
     setup_sdl
     sed -i 's/^menu_driver = .*/menu_driver = "rgui"/' "$RA_CONF"
     if [ ! -f /root/.spruce-sdl ]; then
+        if [ -f "$SD/App/PortMaster/portmaster.7z" ] && [ ! -d "$SD/Persistent/portmaster" ]; then
+            mkdir -p "$SD/Persistent" "$SD/Roms/PORTS"
+            /usr/bin/7zz x -y -o"$SD/Persistent" "$SD/App/PortMaster/portmaster.7z" >/tmp/portmaster-install.log &&
+                chmod -R +x "$SD/Persistent/portmaster"
+        fi
         cfg="$SD/Saves/spruce/spruce-config.json"
         jq '.menuOptions."In-Game Menu Settings".raInGameMenu.selected="False"' "$cfg" >/tmp/spruce.json &&
             cp /tmp/spruce.json "$cfg" && touch /root/.spruce-sdl
@@ -244,6 +270,14 @@ if [ -n "$CHAMELEON" ]; then
         ln -sfn /mnt/sdcard /mnt/SDCARD
     fi
     cd "$SD/.system/$CHAMELEON/paks/MinUI.pak" || exit 2
+    if [ -n "$CHAM_SESSION" ]; then
+        sed '/^EXEC_PATH=/i export PATH=/cham-snap/bin:$PATH' ./launch.sh >./session.sh || exit 1
+        if [ "$RESTORE" = 1 ]; then
+            rm -f /tmp/next
+            /bin/sh /checkpoint.sh restore || exit 1
+        fi
+        exec /bin/sh ./session.sh
+    fi
     exec /bin/sh ./launch.sh
 fi
 mkdir -p /dev/shm/portmaster
@@ -268,4 +302,10 @@ if [ -f "$RA_CONF" ] && [ ! -f /root/.chameleon-sdl ]; then
     setup_sdl && touch /root/.chameleon-sdl
 fi
 cd /
+if [ -n "$CHAM_SESSION" ]; then
+    export PATH=/cham-snap/bin:$PATH
+    if [ "$RESTORE" = 1 ]; then
+        /bin/sh /checkpoint.sh restore || exit 1
+    fi
+fi
 exec /opt/muos/script/mux/frontend.sh launcher

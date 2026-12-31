@@ -241,10 +241,11 @@ final class Overlay {
             ProcessBuilder pb=new ProcessBuilder(lib+"libproot.so","-r",root.getPath(),"-w","/mnt/SDCARD","-b","/proc","-b","/dev/null","-b","/dev/urandom","-b",zip.getPath()+":/release.7z",
                 "/usr/bin/7zz","x","-y","-bsp1","-bso0","/release.7z","App/PyUI","Themes","Roms","Saves","BIOS",
                 "spruce/flip/bin","spruce/flip/lib","spruce/scripts","spruce/bin64","spruce/etc","spruce/flags","spruce/imgs",
+                "App/RetroArch","App/PortMaster","spruce/portmaster","Emu/PORTS",
                 "spruce/Font Files","spruce/zoneinfo","spruce/spruce","RetroArch/ra64.universal","RetroArch/platform",
                 "RetroArch/spruce-cheats.cfg","RetroArch/.retroarch/*.cfg");
             for(String[] libInfo:LIBRARIES)pb.command().add("Emu/"+libInfo[3]);
-            for(String core:new String[]{"gambatte","mgba","fceumm","picodrive","snes9x","pcsx_rearmed"})
+            for(String core:"gambatte mgba armgba gpsp pokedaisy_gba pokedaisy_gbc fceumm nestopia quicknes armnes picodrive genesis_plus_gx snes9x armsnes chimerasnes mednafen_supafaust pcsx_rearmed".split(" "))
                 pb.command().add("RetroArch/.retroarch/cores64/"+core+"_libretro.so");
             Map<String,String> env=pb.environment();env.clear();
             env.put("PROOT_LOADER",lib+"libproot-loader.so");env.put("PROOT_TMP_DIR",context.getCacheDir().getPath());
@@ -267,7 +268,7 @@ final class Overlay {
             for(String part:new String[]{"App/PyUI/main-ui/mainui.py","spruce/flip/bin/python3.10","spruce/scripts/principal.sh",
                     "RetroArch/ra64.universal","RetroArch/.retroarch/cores64/gambatte_libretro.so","RetroArch/spruce-cheats.cfg"})
                 if(!Shelf.regular(new File(card,part)))throw new IOException("Incomplete spruceOS archive: "+part);
-            for(String part:new String[]{"App/PyUI","spruce/scripts","spruce/bin64","spruce/flip/bin","RetroArch/ra64.universal"})executable(new File(card,part));
+            for(String part:new String[]{"App/PyUI","App/RetroArch","App/PortMaster","spruce/scripts","spruce/bin64","spruce/flip/bin","RetroArch/ra64.universal"})executable(new File(card,part));
             zip.delete();new File(slot,"overlay").createNewFile();return;
         }
         extract(zip,card,"",true);

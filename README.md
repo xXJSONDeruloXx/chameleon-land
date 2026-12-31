@@ -18,7 +18,7 @@ Insert SD2 before flashing to give new cards a default library. A system card wi
 
 | Firmware | Source to select | Tested on Pocket FIT Elite unless marked Nova or Thor |
 |---|---|---|
-| muOS | [Supernova 2612 Full R2](https://github.com/MustardOS/release/releases/tag/2612_SUPERNOVA_FULL_R2) compressed SD image | RG35XX-H and RG35XX-SP. Eight other [H700 image digests](profiles.txt) are experimental. |
+| muOS | [Supernova 2612 Full R2](https://github.com/MustardOS/release/releases/tag/2612_SUPERNOVA_FULL_R2) compressed SD image | RG35XX-H and RG35XX-SP. Thor · GBA input and menu checked on the [other eight H700 images](docs/testing-12.md). |
 | MinUI | [20251127-1 base ZIP](https://github.com/shauninman/MinUI/releases/tag/v20251127-1) | TrimUI Smart Pro, Miyoo Flip (my355) and Powkiddy RGB30. ARM64 menus, Minarch and Gambatte |
 | NextUI | [6.15.0 base ZIP](https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0) | H700 RG35XX-H menu, Minarch and Gambatte with raw core video |
 | spruceOS | [4.7.0 full 7z](https://github.com/spruceUI/spruceOS/releases/tag/v4.7.0) | Miyoo Flip PyUI, launcher, RetroArch and Gambatte |
@@ -67,7 +67,7 @@ The host builds GameSwitcher’s recent list from up to 100 compatible files on 
 
 In a game, Back captures a preview and opens RetroArch. Use **Save States** for manual slots. B then **Quit RetroArch** returns to GameSwitcher and lets RetroArch auto-save. Exiting directly to the workbench stops the session immediately. Shared data lives in `States/Onion/CurrentProfile`. The ARM32 display and input adapter also connects Android battery status and audio. Menu audio is disabled.
 
-On Nova, GameSwitcher, the GB launch script, RetroArch and Gambatte matched the original archive by SHA-256. Two differently named copies of Spark Garden kept independent previews and automatic saves. Moving after a manual save changed the screen and reloading restored the original PNG byte for byte. Deleting the first test system card preserved the shared data. A backup and restore matched the SHA-256 manifest of all 149 files on the games card. Other cores remain unverified.
+On Nova, GameSwitcher, the GB launch script, RetroArch and Gambatte matched the original archive by SHA-256. Two differently named copies of Spark Garden kept independent previews and automatic saves. Moving after a manual save changed the screen and reloading restored the original PNG byte for byte. Deleting the first test system card preserved the shared data. A backup and restore matched the SHA-256 manifest of all 149 files on the games card. Additional console checks appear in the [test matrix](docs/testing-12.md).
 
 ## ArkOS on Powkiddy RGB30
 
@@ -101,7 +101,7 @@ The host extracts the image's EmulationStation, theme, RetroArch and selected co
 
 ![ROCKNIX EmulationStation rendering Art Book Next on Pocket FIT Elite](docs/rocknix.png)
 
-This profile runs the image's ARM64 EmulationStation with its Mesa software renderer at 640 × 480. A launch script bridges EmulationStation to the image's RetroArch and selected cores in place of the systemd-dependent runemu.sh path. Hardware settings, board services, updates, other emulators and custom core choices are unsupported. Gameplay testing covers Game Boy only.
+This profile runs the image's ARM64 EmulationStation with its Mesa software renderer at 640 × 480. A launch script bridges EmulationStation to the image's RetroArch and selected cores in place of the systemd-dependent runemu.sh path. Hardware settings, board services, updates, other emulators and custom core choices are unsupported. See the [console tests](docs/testing-12.md).
 
 ## Trying spruceOS
 
@@ -113,7 +113,7 @@ This profile runs the image's ARM64 EmulationStation with its Mesa software rend
 |---|---|---|
 | ![spruceOS home](docs/spruce.png) | ![Game list and recent frame](docs/spruce-rom.png) | ![Quick Menu](docs/spruce-quick.png) |
 
-The adapter starts `spruce/scripts/principal.sh` with the Flip profile. Its own launcher runs Python 3.10 and PyUI. PyUI reads a virtual Linux input device. Its standard launch script runs `ra64.universal`. The host selects software SDL and RGUI and disables the stock in-game overlay at setup. Game saves and states go under `States/spruceOS` when shared. Settings stay on SD1. This is a selective installation. Other apps, firmware flashing, board services, updates, and the complete core catalogue are outside this profile. Only [GB gameplay](docs/spruce-game.png) has been tested on spruceOS.
+The adapter starts `spruce/scripts/principal.sh` with the Flip profile. Its own launcher runs Python 3.10 and PyUI. PyUI reads a virtual Linux input device. Its standard launch script runs `ra64.universal`. The host selects software SDL and RGUI and disables the stock in-game overlay at setup. Game saves and states go under `States/spruceOS` when shared. Settings stay on SD1. This is a selective installation. Other apps, firmware flashing, board services, updates, and the complete core catalogue are outside this profile. [GB](docs/spruce-game.png), GBA, SNES and NES have been exercised. Reflash to a new card to install the expanded core selection and PortMaster files. Back up your existing saves first. PortMaster on spruceOS remains unverified.
 
 ## On the workbench
 
@@ -126,7 +126,7 @@ The adapter starts `spruce/scripts/principal.sh` with the Flip profile. Its own 
 - Open **Controls → Arrange buttons**, drag any button, then tap empty space and select **Save and show controls**. Overlapping drops snap back. Portrait and landscape have independent positions. Reset the current orientation inside the editor or reset both from Controls. Button size is capped to keep customized layouts on screen and avoid overlaps.
 - Open **Cards** to flash a new system or create a reusable games card. SD1 holds a private system and library. Inserting SD2 redirects game imports. Eject it to see the original library again. Each system remembers its selection. PortMaster installations stay with muOS on SD1.
 - Choose **Games only** or **Games + saves** when inserting SD2. Only share saves between compatible cores. The muOS and MinUI-style trees use different save formats and locations. A shared game file does not convert states.
-- Choose **Cards → your games card → Add ROMs** to select multiple files. Existing filenames are skipped. Import routes GB, GBC, GBA, NES, SFC, SMC, MD, GEN and PlayStation CHD or PBP files to system folders. Only GB gameplay is verified. Supply any required BIOS separately. ZIP files selected inside muOS are treated as trusted PortMaster packages.
+- Choose **Cards → your games card → Add ROMs** to select multiple files. Existing filenames are skipped. Import routes GB, GBC, GBA, NES, SFC, SMC, MD, GEN and PlayStation CHD or PBP files to system folders. See [test coverage](docs/testing-12.md) for each system. Supply any required BIOS separately. ZIP files selected inside muOS are treated as trusted PortMaster packages.
 - Select a card to measure, rename, eject, back up or delete it. Back up both cards separately. ZIPs can include personal settings, ROMs and saves. Keep them private. **Restore games and saves from ZIP** creates a new games card. It restores recognized game and save directories only. Reflash the firmware separately. The ZIP is not a snapshot of running processes.
 
 | MinUI | NextUI | Touch controls |
@@ -149,6 +149,14 @@ Android supplies the kernel. The loader checks the compressed image SHA-256, rea
 
 The card supplies muxfrontend, Pickles, RetroArch, the cores, PortMaster and launch scripts. The host skips the board audio-ready wait, invokes muOS's own assignment and controller setup scripts, selects the image's software-capable SDL2 build and configures RetroArch's SDL drivers. A guest-only preload and SDL2 dynamic API bridge pass pixels and input between Linux and Android. The host also routes supported stereo streams to AudioTrack. No firmware, game downloads, BIOS or keys are packaged.
 
+## Graphics and suspend
+
+Tap the handheld picture to change **Adreno acceleration**. Auto probes a real offscreen EGL context using [DroidDeck's Mesa sources](https://github.com/Droid-Deck/Drivers-CI/releases/tag/DD-Turnip-v1.8.0), Turnip and Zink on compatible Qualcomm devices. The probe requires a successful draw and pixel check. Turn acceleration off for software rendering if an image fails after the probe. See [measured renderer and input results](docs/testing-12.md). Guest SDL and GLES frames still pass through CPU readback. A hardware renderer does not change a software emulator core into a GPU core.
+
+**Pause in memory** stops the running process group. Android may reclaim it. For a disk checkpoint, enable **Disk suspend (beta)** on the handheld before powering on. Use Supernova, MinUI on Flip or Smart Pro, or NextUI on H700. Hold the screen or press L1 + R1 and choose **Suspend to disk and exit**. There is also a **Save & exit** notification action. Power on that card and choose **Resume** with the same SD2 and save settings. Resume keeps the slot until you replace it or choose **Discard and boot**.
+
+Disk mode requires 4 KiB memory pages and uses software rendering. [DMTCP](https://github.com/dmtcp/dmtcp/tree/5163a3d15e75b63341eba2e613434f455364ce8a) saves the active foreground program's memory and threads, including the running game or menu. The host starts the surrounding launcher scripts again. Background services, open network connections, arbitrary ports, live GPU contexts, the Android process and filesystem contents are outside the checkpoint. Loading an old session can overwrite newer game saves. Save normally too. Keep 512 MB or more free. Checkpoints may contain personal data, stay in private app storage and are excluded from games-card backups. Treat them as specific to this app build and device. Removing SD1 deletes its checkpoint.
+
 ## Tested scope
 
 The Retroid Pocket Nova retained separate [portrait](docs/arrange-portrait.png) and [landscape](docs/arrange-landscape.png) controls when rotating the workbench. Switching between Miyoo Flip and RG35XX-H preserved the moved buttons. The Retroid Pocket Duo opened the device picker and selected RG35XX-SP with injected D-pad key events. On Pocket FIT Elite a relocated A button opened the ROCKNIX game list.
@@ -165,7 +173,7 @@ The same SD2 carried Spark Garden and a Pickles quicksave from the SP to the H. 
 
 On the Nova, all 15 cached photos matched separate downloads by SHA-256. The 0.11.0 release ran on Android virtual displays at 1080 × 2340, 1600 × 2560 and 2560 × 1600. Selecting the Miyoo Mini from the tablet shelf restored its Onion and games cards. The game then launched on the physical handheld. Physical phone and tablet testing remains open.
 
-NextUI uses software SDL with simplified blending. The H700 adapter displays Minarch's uploaded RGBA frames directly, bypassing shader passes. Shader effects, overlays, hardware mixer controls and native GLES rendering are unavailable. This path was tested with the Game Boy core only. The ARM64 restriction applies to the handheld software. ROMs still use the firmware's emulators.
+NextUI uses software SDL with simplified blending. The H700 adapter displays Minarch's uploaded RGBA frames directly, bypassing shader passes. Shader effects, overlays, hardware mixer controls and native GLES rendering are unavailable. The ARM64 restriction applies to the handheld software. ROMs still use the firmware's emulators.
 
 muOS reads Android battery status. Other board telemetry, hardware brightness, Bluetooth, system updates and power operations are unsupported. OpenGL ports, other cores and hardware, ZIP autoinstall and audio fidelity are unverified. The optional OpenGL splash fails on the software backend. Use the host menu to exit. No affiliation with the projects or device vendors.
 
@@ -220,6 +228,8 @@ Batocera 44 stores the system and cores in separate SquashFS files. The extracte
 ### Android app
 
 Use PowerShell 7 on Windows, JDK 25, Android platform 35, build tools 36.0.0 and NDK 27.3.13750724 under ANDROID_HOME. Install WSL Ubuntu with git, curl, patch, make, build-essential, gcc-aarch64-linux-gnu and the same Linux NDK under ~/android-sdk/ndk or set NDK in WSL.
+
+The GPU build additionally uses GitHub CLI on Windows and Meson, Ninja, pkg-config, wayland-scanner, g++-aarch64-linux-gnu, Python Mako, PyYAML, packaging, bison and flex in WSL Ubuntu. Use a recent Meson on the WSL PATH. `gpu.sh` prepares an Ubuntu Noble arm64 sysroot or accepts CHAM_SYSROOT in WSL. `suspend.sh` cross-compiles the pinned DMTCP sources for 4 KiB pages. Delete the generated GPU check or mtcp_restart binary to force its dependency build.
 
 Run `./build.ps1`. First build fetches the [DroidDeck PRoot build scripts](https://github.com/Droid-Deck/DroidDeck/tree/eabcfc7b74e34b364050c6449a3e233d9eb1b774/tools/proot) and verified upstream sources. To use the release source supplement, extract it into out/sources before building. The APK is signed with your local key under %LOCALAPPDATA%/ChameleonLandSigning. Keep this private. The optional -Debuggable flag is for local run-as tests.
 
