@@ -29,16 +29,20 @@ final class Overlay {
     static final String ARK="Powkiddy RGB30 / ArkOS";
     static final String A30="Miyoo A30";
     static final String ALLIUM="Miyoo Mini / Allium";
-    static boolean needs32(String model){return A30.equals(model)||ALLIUM.equals(model);}
+    static final String ONION="Miyoo Mini / Onion";
+    static boolean mini(String model){return ALLIUM.equals(model)||ONION.equals(model);}
+    static boolean needs32(String model){return A30.equals(model)||mini(model);}
     static boolean arm32(){return Arrays.asList(android.os.Build.SUPPORTED_32_BIT_ABIS).contains("armeabi-v7a");}
     static boolean batFamily(String model){return BAT.equals(model)||KNULLI.equals(model);}
     static boolean needsMesa(String model){return ARK.equals(model)||batFamily(model);}
     static boolean station(String model){return ROCK.equals(model)||needsMesa(model);}
     static String romPath(String model,String[] lib){
         if(station(model))return new String[]{"gb","gbc","gba","nes","snes","megadrive","psx"}[Arrays.asList(LIBRARIES).indexOf(lib)];
-        return "Roms/"+(SPRUCE.equals(model)||ALLIUM.equals(model)?lib[3]:lib[2]);
+        if(ONION.equals(model)&&lib[3].equals("PS"))return "Roms/PSX";
+        return "Roms/"+(SPRUCE.equals(model)||mini(model)?lib[3]:lib[2]);
     }
     static String platform(String model){
+        if(ONION.equals(model))return "onion";
         if(ARK.equals(model))return "arkos";
         if(ALLIUM.equals(model))return "allium";
         if(A30.equals(model))return "my282";
@@ -55,13 +59,13 @@ final class Overlay {
         return RGB.equals(model)?"storage/roms":NEXT.equals(model)?"mnt/sdcard":supported(model)?"mnt/SDCARD":"mnt/mmc";
     }
     static String chip(String model){
-        if(ALLIUM.equals(model))return "SigmaStar SSD202D";
+        if(mini(model))return "SigmaStar SSD202D";
         if(A30.equals(model))return "Allwinner A33";
         if(ROCK.equals(model)||ARK.equals(model))return "Rockchip RK3566";
         return MINI.equals(model)?"Allwinner A133P":FLIP.equals(model)||SPRUCE.equals(model)||RGB.equals(model)?"Rockchip RK3566":"Allwinner H700";
     }
     static boolean supported(String model){return !platform(model).isEmpty();}
-    static String title(String model){return ARK.equals(model)?"ArkOS":BAT.equals(model)?"Batocera":ALLIUM.equals(model)?"Allium":KNULLI.equals(model)?"KNULLI":ROCK.equals(model)?"ROCKNIX":SPRUCE.equals(model)?"spruceOS":NEXT.equals(model)?"NextUI":supported(model)?"MinUI":"Supernova";}
+    static String title(String model){return ONION.equals(model)?"Onion":ARK.equals(model)?"ArkOS":BAT.equals(model)?"Batocera":ALLIUM.equals(model)?"Allium":KNULLI.equals(model)?"KNULLI":ROCK.equals(model)?"ROCKNIX":SPRUCE.equals(model)?"spruceOS":NEXT.equals(model)?"NextUI":supported(model)?"MinUI":"Supernova";}
     static void cloneTree(File from,File to)throws IOException{
         if(Files.isSymbolicLink(from.toPath())){
             Files.createSymbolicLink(to.toPath(),Files.readSymbolicLink(from.toPath()));
@@ -185,18 +189,19 @@ final class Overlay {
     }
     static void installArchive(android.content.Context context,InputStream source,File slot,String model,File base,Consumer<String> status)throws Exception{
         boolean spruce=SPRUCE.equals(model);
-        boolean allium=ALLIUM.equals(model);
+        boolean allium=mini(model),onion=ONION.equals(model);
         if(slot.getUsableSpace()<(spruce?4100000000L:allium?2200000000L:1300000000L))throw new IOException(spruce?"Allow 4.1 GB free":allium?"Allow 2.2 GB free":"Allow 1.3 GB free");
         boolean next=model.equals(NEXT);
         String digest=next?"d660d064a800bb7019b3f1f0c9d7254fdc33e92cf478e6cc9b480d6788be8f2e":"b1a5ffefb7599ea0f68bddd66ebc8158ee5bb371dfa1990c6fed07117b131632";
         if(spruce)digest="9100e087b74e3de51fea6383121990ce5b831886c12a3ce811497fa3dfc61832";
         if(allium)digest="14b7e3d0969f13837c6a21f05affeb8e12290c19e206a50b7558337260e52996";
+        if(onion)digest="4739938e45688ade02d2c8947d4012345916d1ca04ab33f5b2b1949bf8e66166";
         File zip=new File(slot,spruce?"release.7z":"release.zip");
         MessageDigest hash=MessageDigest.getInstance("SHA-256");
         try(OutputStream out=new DigestOutputStream(new FileOutputStream(zip),hash)){
             byte[] buf=new byte[65536];int n;long total=0;
             while((n=source.read(buf))!=-1){
-                if((total+=n)>(spruce?1701554846L:allium?242288750L:150000000L))throw new IOException("Unexpected archive size");
+                if((total+=n)>(spruce?1701554846L:onion?431761685L:allium?242288750L:150000000L))throw new IOException("Unexpected archive size");
                 if(spruce&&total%(32<<20)<n)status.accept("Verifying spruceOS  "+total*100/1701554846L+"%");
                 out.write(buf,0,n);
             }
@@ -225,6 +230,12 @@ final class Overlay {
         for(String p:new String[]{"dev/shm","dev/input","etc","root","sys","tmp","run","proc","mnt","mnt/sdcard"})new File(root,p).mkdirs();
         status.accept("Installing "+title(model));
         File card=new File(root,medium(model));card.mkdirs();
+        if(onion){
+            Onion.install(context,zip,card,root,status);
+            Files.delete(zip.toPath());
+            new File(slot,"overlay").createNewFile();
+            return;
+        }
         if(spruce){
             String lib=context.getApplicationInfo().nativeLibraryDir+"/";
             ProcessBuilder pb=new ProcessBuilder(lib+"libproot.so","-r",root.getPath(),"-w","/mnt/SDCARD","-b","/proc","-b","/dev/null","-b","/dev/urandom","-b",zip.getPath()+":/release.7z",

@@ -254,6 +254,24 @@ void *SDL_SetVideoMode(int w,int h,int bits,unsigned flags){
     void *(*create)(unsigned,int,int,int,unsigned,unsigned,unsigned,unsigned)=dlsym(RTLD_NEXT,"SDL_CreateRGBSurface");
     return create(0,w,h,bits,0,0,0,0);
 }
+typedef struct {
+    unsigned flags;
+    void *format;
+    int width,height;
+    uint16_t pitch;
+    void *pixels;
+} SdlFrame;
+int SDL_Flip(SdlFrame *surface){
+    if(!getenv("ONION_SWITCH")){
+        int (*flip)(SdlFrame*)=dlsym(RTLD_NEXT,"SDL_Flip");
+        return flip(surface);
+    }
+    if(!surface||!panel||!surface->pixels||surface->pitch!=2560||surface->width!=640||surface->height!=480)return -1;
+    unsigned *target=resolve(DISPLAY,640*480*4);
+    if(!target)return -1;
+    for(unsigned i=0;i<640*480;i++)target[640*480-1-i]=((unsigned*)surface->pixels)[i];
+    return 0;
+}
 static unsigned codes[]={306,308,305,13,273,274,276,275,32,304,101,116,9,8};
 static unsigned buttons(void){
     if(!panel)panel=shared("/run/panel",SHARED_SIZE);

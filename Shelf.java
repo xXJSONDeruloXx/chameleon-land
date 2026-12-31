@@ -270,7 +270,7 @@ final class Shelf {
                 for(String part:new String[]{"saves","savestates"})pack(z,sd,part);
             }else if(Overlay.supported(model(id))){
                 File sd=new File(slot,"root/"+Overlay.medium(model(id)));
-                for(String part:new String[]{"Saves",Overlay.SPRUCE.equals(model(id))?"BIOS":"Bios","Roms",".userdata"})pack(z,sd,part);
+                for(String part:new String[]{"Saves",Overlay.SPRUCE.equals(model(id))||Overlay.ONION.equals(model(id))?"BIOS":"Bios","Roms",".userdata"})pack(z,sd,part);
             }else{
                 File root=new File(slot,"root");
                 for(String part:new String[]{"mnt/mmc","opt/muos/config","opt/muos/share/info/content","opt/muos/share/info/config","root"})
@@ -297,7 +297,8 @@ final class Shelf {
                     if(path.equals("platform/Batocera.txt"))platform="Batocera";
                     if(path.equals("platform/ArkOS.txt"))platform="ArkOS";
                     if(path.equals("platform/Allium.txt"))platform="Allium";
-                    if(platform.equals("Allium")&&path.startsWith("Saves/CurrentProfile/"))path="States/Allium/"+path.substring(6);
+                    if(path.equals("platform/Onion.txt"))platform="Onion";
+                    if((platform.equals("Allium")||platform.equals("Onion"))&&path.startsWith("Saves/CurrentProfile/"))path="States/"+platform+"/"+path.substring(6);
                     boolean station=platform.equals("ROCKNIX")||platform.equals("KNULLI")||platform.equals("Batocera")||platform.equals("ArkOS");
                     if(station&&(path.startsWith("saves/")||path.startsWith("savestates/")))path="States/"+platform+"/"+path;
                     if(platform.equals("spruceOS")&&path.startsWith("Saves/")){
@@ -307,6 +308,7 @@ final class Shelf {
                     if(path.startsWith("mnt/mmc/"))path=path.substring(8);
                     for(String[] lib:Overlay.LIBRARIES){
                         String prefix="Roms/"+lib[platform.equals("spruceOS")||platform.equals("Allium")?3:2]+"/";
+                        if(platform.equals("Onion"))prefix=Overlay.romPath(Overlay.ONION,lib)+"/";
                         if(station)prefix=Overlay.romPath(Overlay.ROCK,lib)+"/";
                         if(path.startsWith(prefix)){path="ROMS/"+lib[1]+"/"+path.substring(prefix.length());break;}
                         String shared=".userdata/shared/";

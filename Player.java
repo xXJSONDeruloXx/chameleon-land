@@ -93,7 +93,8 @@ public class Player extends Activity {
         if(result!=RESULT_OK||data==null)return;
         worker.execute(()->{
             try{
-                toast(shelf.importGames(data,home,games,system));
+                String report=shelf.importGames(data,home,games,system);
+                toast(Overlay.ONION.equals(system)?report+" • Power on again to refresh GameSwitcher":report);
             }catch(Exception e){toast(e.getMessage());}
         });
     }
@@ -122,7 +123,8 @@ public class Player extends Activity {
                 if(mv>0)batteryFile("run/muos/battery","voltage",String.valueOf(mv));
             }
             batteryFile("sys/class/power_supply/axp2202-usb","online",charging);
-            if(Overlay.ALLIUM.equals(system))batteryFile("sys/class/gpio/gpio59","value",charging);
+            if(Overlay.mini(system))batteryFile("sys/class/gpio/gpio59","value",charging);
+            if(Overlay.ONION.equals(system))batteryFile("tmp","percBat",String.valueOf(level));
         }catch(IOException e){android.util.Log.w("Chameleon","Battery update failed",e);}
     }
     void batteryFile(String path,String key,String value)throws IOException{
@@ -147,7 +149,8 @@ public class Player extends Activity {
             String lib=getApplicationInfo().nativeLibraryDir+"/";
             File fb=local("root/dev/fb0");
             Files.deleteIfExists(fb.toPath());
-            boolean mini=Overlay.ALLIUM.equals(system);
+            boolean mini=Overlay.mini(system);
+            if(Overlay.ONION.equals(system))Onion.index(local("root/"+media),games);
             if(mini){
                 try(RandomAccessFile file=new RandomAccessFile(fb,"rw")){file.setLength(640*480*4*3);}
             }else fb.mkdir();
@@ -174,7 +177,7 @@ public class Player extends Activity {
                     pb.command().addAll(6,Arrays.asList("-b",libdir.getPath()+":/"+media+"/"+Overlay.romPath(system,dirs)));
                 }
                 if(mini&&shelf.pref.getBoolean(card+".saves",false)){
-                    File shared=new File(games,"States/Allium/CurrentProfile");
+                    File shared=new File(games,"States/"+Overlay.title(system)+"/CurrentProfile");
                     shared.mkdirs();
                     pb.command().addAll(6,Arrays.asList("-b",shared.getPath()+":/"+media+"/Saves/CurrentProfile"));
                 }else if(Overlay.station(system)&&shelf.pref.getBoolean(card+".saves",false)){
@@ -274,6 +277,7 @@ public class Player extends Activity {
     void draw(){
         if(isDestroyed()||isFinishing())return;
         if(!guest.isAlive()){
+            if(Overlay.ONION.equals(system)&&guest.exitValue()==0){finish();return;}
             message(Overlay.title(system)+" exited ("+guest.exitValue()+")   ·   Hold for controls");
             try(BufferedReader log=new BufferedReader(new FileReader(local("boot.log")))){
                 for(int i=0;i<12;i++){String line=log.readLine();if(line==null)break;android.util.Log.e("Card",line);}
@@ -365,10 +369,34 @@ public class Player extends Activity {
         if(active.get()==this){active.clear();getSystemService(NotificationManager.class).cancel(1);}
         worker.shutdown();super.onDestroy();
     }
+    void onionPreview(){
+        if(image==null||closed)return;
+        Bitmap frame=image.copy(Bitmap.Config.ARGB_8888,false);
+        worker.execute(()->{
+            try{
+                File marker=local("root/tmp/playing");
+                if(!Shelf.regular(marker))return;
+                String name=new String(Files.readAllBytes(marker.toPath()),java.nio.charset.StandardCharsets.UTF_8).trim();
+                if(!name.matches("(GB|GBC|GBA|FC|SFC|MD|PSX)-[A-Za-z0-9 _.()+-]{1,120}"))return;
+                File folder=games!=null&&shelf.pref.getBoolean(card+".saves",false)?
+                    new File(games,"States/Onion/CurrentProfile/previews"):local("root/"+media+"/Saves/CurrentProfile/previews");
+                folder.mkdirs();
+                File temp=File.createTempFile("frame-",".tmp",folder);
+                try{
+                    try(OutputStream out=new FileOutputStream(temp)){
+                        if(!frame.compress(Bitmap.CompressFormat.PNG,100,out))return;
+                    }
+                    Files.move(temp.toPath(),new File(folder,name+".png").toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+                }finally{temp.delete();}
+            }catch(IOException e){android.util.Log.w("Onion","Could not save preview",e);}
+            finally{frame.recycle();}
+        });
+    }
     void input(int id,boolean down){
         if((id==8||id==0)&&shelf.pref.getBoolean(unit+".swap",false))id=8-id;
         if(bus==null)return;
         if(suspended){if(down)controls();return;}
+        if(down&&id==14&&Overlay.ONION.equals(system))onionPreview();
         int bit=1<<id;
         if(down){held|=bit;bus.putInt(16,held|axes);}
         else{

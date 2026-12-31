@@ -132,7 +132,8 @@ GAME
     fi
     exec /usr/bin/emulationstation --windowed --resolution 640 480 --no-splash
 fi
-if [ "$CHAMELEON" = allium ]; then
+if [ "$CHAMELEON" = onion ] || [ "$CHAMELEON" = allium ]; then
+        profile=$CHAMELEON
         SD=/mnt/SDCARD
         unset CHAMELEON SDL_DYNAMIC_API SDL_VIDEODRIVER SDL_AUDIODRIVER
         : >/etc/ld.so.preload
@@ -148,6 +149,38 @@ if [ "$CHAMELEON" = allium ]; then
         echo 6 >/sys/class/pwm/pwmchip0/pwm0/duty_cycle
         [ -p /dev/input/event0 ] || mkfifo /dev/input/event0
         cd "$SD" || exit 2
+        if [ "$profile" = onion ]; then
+            export DEVICE_ID=283 SDL_AUDIODRIVER=dummy
+            export LD_LIBRARY_PATH=$SD/miyoo/lib:$SD/miyoo/app/.tmp_update/lib:/usr/lib32:/lib:/usr/lib
+            for lib in mi_disp mi_panel mi_divp; do ln -sf /miyoo.so "/usr/lib32/lib$lib.so"; done
+            mkdir -p /appconfigs /userdata /var/tmp BIOS Saves/CurrentProfile/saves Saves/CurrentProfile/states Saves/CurrentProfile/lists Saves/CurrentProfile/config
+            ln -sfn "$SD/miyoo" /customer
+            [ -f system.json ] || cp .tmp_update/res/miyoo283_system.json system.json
+            ln -sf "$SD/system.json" /appconfigs/system.json
+            echo 283 >/tmp/deviceModel
+            cfg=RetroArch/.retroarch/retroarch.cfg
+            sed -i 's/^audio_driver = .*/audio_driver = "audioio"/
+                s/^input_enable_hotkey_btn = .*/input_enable_hotkey_btn = "14"/
+                s/^input_menu_toggle_btn = .*/input_menu_toggle_btn = "nul"/
+                s/^input_menu_toggle_gamepad_combo = .*/input_menu_toggle_gamepad_combo = "4"/
+                s/^core_info_savestate_bypass = .*/core_info_savestate_bypass = "true"/
+                s/^network_cmd_enable = .*/network_cmd_enable = "false"/' "$cfg"
+            cd .tmp_update || exit 2
+            while true; do
+                rm -f cmd_to_run.sh /tmp/playing
+                ONION_SWITCH=1 LD_PRELOAD=/miyoo.so gameSwitcher || exit 1
+                [ -s cmd_to_run.sh ] || exit 0
+                script=$(cut -d '"' -f2 cmd_to_run.sh)
+                rom=$(cut -d '"' -f4 cmd_to_run.sh)
+                case "$script" in "$SD"/Emu/*/launch.sh) ;; *) exit 2 ;; esac
+                case "$rom" in "$SD"/Roms/*/*) ;; *) exit 2 ;; esac
+                key=$(basename "$(dirname "$script")")
+                printf '%s-%s\n' "$key" "$(basename "$rom")" >/tmp/playing
+                (export LD_PRELOAD=/miyoo.so; /bin/sh "$script" "$rom") >/tmp/game.log 2>&1
+                rm -f /tmp/playing
+                sleep .3
+            done
+        fi
         for migration in .allium/migrations/0000-* .allium/migrations/0001-*; do
             if [ -e "$migration/run.sh" ] && [ ! -e "$migration/.done" ]; then
                 "$migration/run.sh" >"$migration/run.log" 2>&1 && touch "$migration/.done"

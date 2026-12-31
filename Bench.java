@@ -267,7 +267,7 @@ public class Bench extends Activity {
     void mount(String id,String data,boolean saves){shelf.set(id+".sd",data);shelf.pref.edit().putBoolean(id+".saves",saves).apply();go(0);}
     void power(String id){
         String model=shelf.model(id);
-        if(Overlay.station(model)){
+        if(Overlay.station(model)||Overlay.ONION.equals(model)){
             String data=shelf.game(id);
             File dir=shelf.dir(data.isEmpty()?id:data);
             boolean ready=false;
@@ -278,7 +278,7 @@ public class Bench extends Activity {
             }
             if(!ready){
                 new AlertDialog.Builder(this).setTitle("Add a game to start "+Overlay.title(model))
-                    .setMessage("EmulationStation needs a game to show its systems. Add games to "+shelf.name(data.isEmpty()?id:data)+" or insert another games card.")
+                    .setMessage("Add games to "+shelf.name(data.isEmpty()?id:data)+" or insert another games card.")
                     .setNeutralButton("Games cards",(d,i)->chooseData(id))
                     .setPositiveButton("Add ROMs",(d,i)->{selected=id;startActivityForResult(Shelf.gamePicker(),5);}).show();
                 return;
@@ -347,7 +347,8 @@ public class Bench extends Activity {
         }).setNegativeButton("Cancel",null).show();
     }
     void flash(){
-        menu("New system card",Arrays.asList("Choose a handheld","muOS   /   Supernova Full R2","MinUI   /   Base ZIP","NextUI   /   H700 base ZIP","spruceOS   /   Miyoo Flip","ROCKNIX   /   RK3566 Generic","Allium   /   Miyoo Mini","KNULLI   /   RG35XX-H","Batocera   /   RG35XX-H","ArkOS   /   RGB30"),i->{
+        menu("New system card",Arrays.asList("Choose a handheld","muOS   /   Supernova Full R2","MinUI   /   Base ZIP","NextUI   /   H700 base ZIP","spruceOS   /   Miyoo Flip","ROCKNIX   /   RK3566 Generic","Allium   /   Miyoo Mini","KNULLI   /   RG35XX-H","Batocera   /   RG35XX-H","ArkOS   /   RGB30","Onion   /   GameSwitcher"),i->{
+            if(i==10){flashZip(Overlay.ONION);return;}
             if(i==9){flashZip(Overlay.ARK);return;}
             if(i==8){flashZip(Overlay.BAT);return;}
             if(i==7){flashZip(Overlay.KNULLI);return;}
@@ -410,7 +411,7 @@ public class Bench extends Activity {
             String choices=name.equals("RG35XX-H")?"muOS  •  NextUI  •  KNULLI  •  Batocera":name.equals(Overlay.A30)?"MinUI   ·   ARM32 required":name.equals(Overlay.FLIP)?"MinUI  •  spruceOS":Overlay.supported(name)?Overlay.title(name):name.equals("RG35XX-SP")?"muOS":"muOS (experimental)";
             label.addView(text(Shelf.hardware(name),17,INK,true));
             label.addView(text(Overlay.chip(name)+"   /   "+Deck.resolution(name),12,0xff536362,false));
-            label.addView(text(name.equals(Overlay.RGB)?"MinUI  •  ArkOS":choices,13,INK,true));
+            label.addView(text(name.equals(Overlay.RGB)?"MinUI  •  ArkOS":name.equals(Overlay.ALLIUM)?"Allium  •  Onion GameSwitcher":choices,13,INK,true));
             put(item,label,0,-2,1,2);
             action(item,PAPER,()->{
                 picker.dismiss();
@@ -422,7 +423,7 @@ public class Bench extends Activity {
     }
     void firmwareFor(String name){
         name=Shelf.hardware(name);
-        if(name.equals(Shelf.hardware(Overlay.ALLIUM))){flashZip(Overlay.ALLIUM);return;}
+        if(name.equals(Shelf.hardware(Overlay.ALLIUM))){menu(name,Arrays.asList("Allium","Onion GameSwitcher"),n->flashZip(n==0?Overlay.ALLIUM:Overlay.ONION));return;}
         if(name.equals("RG35XX-H"))menu(name,Arrays.asList("muOS Supernova","NextUI","KNULLI Gladiator II","Batocera 44"),n->{if(n==0)image("RG35XX-H");else flashZip(n==1?Overlay.NEXT:n==2?Overlay.KNULLI:Overlay.BAT);});
         else if(name.equals(Overlay.FLIP))menu(name,Arrays.asList("MinUI","spruceOS"),n->flashZip(n==0?Overlay.FLIP:Overlay.SPRUCE));
         else if(name.equals(Overlay.RGB))menu(name,Arrays.asList("MinUI","ArkOS 2.0"),n->flashZip(n==0?Overlay.RGB:Overlay.ARK));
@@ -450,6 +451,9 @@ public class Bench extends Activity {
                     new AlertDialog.Builder(this).setTitle("Prepare ROCKNIX").setMessage(Overlay.title(name)+" needs "+(want32?"32-bit libraries from a ROCKNIX card flashed with version 0.7.0 or later.":"software graphics libraries from ROCKNIX.")+" Flash ROCKNIX first, then return to this image.")
                         .setPositiveButton("Flash ROCKNIX",(d,i)->flashZip(Overlay.ROCK)).setNegativeButton("Cancel",null).show();return;
                 }
+            }
+            if(name.equals(Overlay.ONION)){
+                sourceDialog(name,"Onion   /   GameSwitcher","Use Onion-v4.3.1-1.zip. Allow 2.2 GB free. Starts in Onion’s GameSwitcher with up to 100 games from the inserted card. MainUI is unavailable.","https://github.com/OnionUI/Onion/releases/download/v4.3.1-1/Onion-v4.3.1-1.zip");return;
             }
             if(name.equals(Overlay.ALLIUM)){
                 sourceDialog(name,"Allium   /   Miyoo Mini","Use the 1.0.2 ARMv7 release ZIP. Allow 2.2 GB free.","https://github.com/goweiwen/Allium/releases/download/v1.0.2/allium-armv7-unknown-linux-gnueabihf.zip");return;
@@ -514,7 +518,7 @@ public class Bench extends Activity {
             {"KNULLI","RG35XX-H   ·   Gladiator II experimental import","https://knulli.org/play/install/"},
             {"MinUI","Base system and SD files","https://github.com/shauninman/MinUI/releases"},
             {"NextUI","TrimUI and Anbernic H700","https://github.com/LoveRetro/NextUI/releases"},
-            {"Onion","Miyoo Mini   ·   Reference only","https://github.com/OnionUI/Onion/releases"},
+            {"Onion","Miyoo Mini   ·   GameSwitcher requires ARM32","https://github.com/OnionUI/Onion/releases"},
             {"Allium","Miyoo Mini   ·   1.0.2 requires ARM32","https://github.com/goweiwen/Allium/releases"},
             {"spruceOS","Miyoo Flip   ·   4.7.0 import supported","https://github.com/spruceUI/spruceOS/releases"},
             {"ROCKNIX","RK3566 Generic   ·   20261201 import supported","https://github.com/ROCKNIX/distribution/releases"},

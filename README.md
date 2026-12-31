@@ -21,6 +21,7 @@ Insert SD2 before flashing to give new cards a default library. A system card wi
 | ROCKNIX | [RK3566 Generic 20261201 .img.gz](https://github.com/ROCKNIX/distribution/releases/tag/20261202) | EmulationStation, Art Book Next theme, RetroArch and Gambatte |
 | MinUI | [20251127-1 base ZIP](https://github.com/shauninman/MinUI/releases/tag/v20251127-1) | Nova · Miyoo A30 (my282), ARM32 MinUI, Minarch and Gambatte |
 | Allium | [1.0.2 ARMv7 ZIP](https://github.com/goweiwen/Allium/releases/tag/v1.0.2) | Nova · Miyoo Mini, Allium launcher, RetroArch and Gambatte |
+| Onion | [4.3.1-1 release ZIP](https://github.com/OnionUI/Onion/releases/tag/v4.3.1-1) | Nova · Miyoo Mini, GameSwitcher, RetroArch and Gambatte. MainUI unavailable |
 | KNULLI | [Gladiator II RG35XX-H](https://github.com/knulli-cfw/distribution/releases/tag/20250813) | Nova · EmulationStation, RetroArch and Gambatte |
 | ArkOS | [RGB30 v2.0 02092025](https://github.com/christianhaitian/arkos/wiki) | Thor · EmulationStation, RetroArch and Gambatte |
 | Batocera | [44 RG35XX-H 20261116](https://batocera.org/download) | Nova · EmulationStation, RetroArch and Gambatte |
@@ -49,6 +50,20 @@ Use an ARM64 Android device with native 32-bit ARM support. Flash Supernova, the
 | ![Minarch save menu](docs/a30-menu.png) | ![Original Allium launcher](docs/allium.png) | ![Allium save menu](docs/allium-menu.png) |
 
 On a Retroid Pocket Nova running Android 13, both profiles loaded Spark Garden from the same SD2. In each program, Back opened the menu. Saving, moving and loading restored a byte-identical frame. Each program uses its own state format and folders. Allium uses its original launcher and core script. The host supplies a rotated framebuffer, software blits, audio and Linux input events. Back sends the Start + Select shortcut inside this RetroArch build. The stock power daemon, overclock controls and board services are outside this profile.
+
+### Onion GameSwitcher
+
+With the same prerequisites as Allium, choose **Cards → Flash image → Onion** and allow 2.2 GB free. Insert a games card or add a ROM when prompted. The app extracts GameSwitcher, Silky by DiMo, emulator scripts, RetroArch and selected cores from Onion’s ZIP and its nested installer packages. Onion supports [starting in GameSwitcher](https://github.com/OnionUI/Onion/blob/v4.3.1-1/static/build/.tmp_update/runtime.sh#L130). Stock MainUI and board services are unavailable.
+
+| GameSwitcher on Nova | Onion RetroArch |
+|---|---|
+| ![GameSwitcher with a gameplay preview](docs/onion.png) | ![Onion quick menu](docs/onion-menu.png) |
+
+The host builds GameSwitcher’s recent list from up to 100 compatible files on the mounted card. Previous selections come first. Power on again after importing. Left and Right change games, A launches the selected game and B returns to the workbench. Removing a history entry leaves the ROM on disk and it can appear again at the next start.
+
+In a game, Back captures a preview and opens RetroArch. Use **Save States** for manual slots. B then **Quit RetroArch** returns to GameSwitcher and lets RetroArch auto-save. Exiting directly to the workbench stops the session immediately. Shared data lives in `States/Onion/CurrentProfile`. The ARM32 display and input adapter also connects Android battery status and audio. Menu audio is disabled.
+
+On Nova, GameSwitcher, the GB launch script, RetroArch and Gambatte matched the original archive by SHA-256. Two differently named copies of Spark Garden kept independent previews and automatic saves. Moving after a manual save changed the screen and reloading restored the original PNG byte for byte. Deleting the first test system card preserved the shared data. A backup and restore matched the SHA-256 manifest of all 149 files on the games card. Other cores remain unverified.
 
 ## ArkOS on Powkiddy RGB30
 
@@ -136,7 +151,7 @@ The Retroid Pocket Nova retained separate [portrait](docs/arrange-portrait.png) 
 
 The [Flip](docs/my355.png) and [RGB30](docs/rgb30.png) versions of MinUI loaded a shared Gambatte slot in both directions, including the preview. A second games-card backup and restore verified that the slot, metadata and screenshot survived. The Flip uses SDL keyboard events. The RGB30 reads Linux input events from an app-local adapter. Its binaries declare a Rockchip RGA dependency without importing RGA functions. The adapter occupies that library slot and SDL performs the drawing. Both use a timed callback to deliver legacy SDL stereo samples. No Rockchip CPU or graphics chip is emulated.
 
-The ARM64-only Pocket FIT Elite cannot run the A30 or Allium profiles. The Flip profile is for the RK3566 model. MinUI on Miyoo Mini remains unverified. Onion is a reference link only. In an isolated Nova test, Onion 4.3.1-1’s MainUI exited after repeated I²C errors.
+The ARM64-only Pocket FIT Elite cannot run the A30, Allium or Onion profiles. The Flip profile is for the RK3566 model. MinUI on Miyoo Mini remains unverified. In an isolated Nova test, Onion 4.3.1-1’s MainUI exited after repeated I²C errors.
 
 On a Pocket FIT Elite running Android 16, the image picker completed installation, Back opened muOS help and Applications opened the native list. Spark Garden ran via the card's Gambatte core and Pickles. Moving after quicksave and quickloading reproduced the saved screenshot byte for byte. Live suspend and resume preserved the running game. PortMaster downloaded its catalogue and [installed 2048](docs/install.png). Its own shell script launched [RetroArch 1.22.2](docs/quick-menu.png) with the downloaded ARM64 core. Movement, scoring, exit and relaunch worked.
 
@@ -201,6 +216,14 @@ Batocera 44 stores the system and cores in separate SquashFS files. The extracte
 Use PowerShell 7 on Windows, JDK 25, Android platform 35, build tools 36.0.0 and NDK 27.3.13750724 under ANDROID_HOME. Install WSL Ubuntu with git, curl, patch, make, build-essential, gcc-aarch64-linux-gnu and the same Linux NDK under ~/android-sdk/ndk or set NDK in WSL.
 
 Run `./build.ps1`. First build fetches the [DroidDeck PRoot build scripts](https://github.com/Droid-Deck/DroidDeck/tree/eabcfc7b74e34b364050c6449a3e233d9eb1b774/tools/proot) and verified upstream sources. To use the release source supplement, extract it into out/sources before building. The APK is signed with your local key under %LOCALAPPDATA%/ChameleonLandSigning. Keep this private. The optional -Debuggable flag is for local run-as tests.
+
+To test Onion list generation after building, use PowerShell 7.
+
+```powershell
+$cp="out/imageclasses;out/xz.jar;$env:ANDROID_HOME/platforms/android-35/android.jar"
+javac --release 11 -cp $cp -d out/checkonion CheckOnion.java
+java -cp "out/checkonion;$cp" io.github.jsonderulo.chameleonland.CheckOnion
+```
 
 To test extraction on Linux after building, use a new empty output directory on a filesystem that supports symlinks.
 

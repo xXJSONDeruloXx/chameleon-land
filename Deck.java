@@ -23,7 +23,7 @@ final class Deck extends View {
     }
     protected void onDraw(Canvas c){
         boolean flip=model.endsWith("SP")||model.equals(Overlay.FLIP)||model.equals(Overlay.SPRUCE),vertical=model.endsWith("V")||model.endsWith("PLUS")||model.endsWith("2024");
-        if(Overlay.ALLIUM.equals(model))vertical=true;
+        if(Overlay.mini(model))vertical=true;
         if(form!=0){flip=form==3;vertical=form==2;}
         float width=vertical||flip?156:352,height=vertical||flip?246:170;
         float scale=Math.min(getWidth()/width,getHeight()/height);
