@@ -87,6 +87,21 @@ Board telemetry, hardware brightness, Bluetooth, system updates and power operat
 
 ## Build
 
+### ROCKNIX disk reader (host test only)
+
+The experimental reader extracts the SquashFS SYSTEM payload from the original [RK3566 Generic 20261201 image](https://github.com/ROCKNIX/distribution/releases/tag/20261202). It is separate from the Android importer. ROCKNIX is **not yet bootable** in the app.
+
+```sh
+mkdir -p out/rocktest
+javac --release 11 -d out/rocktest RockDisk.java CheckRock.java
+java -cp out/rocktest io.github.jsonderulo.chameleonland.CheckRock /path/to/ROCKNIX-RK3566.aarch64-20261201-Generic.img.gz out/rocktest/SYSTEM
+unsquashfs -s out/rocktest/SYSTEM
+```
+
+The reader checks the GPT, FAT32 geometry, contiguous file chain, SquashFS magic and release SHA-256. The test extraction was 1,443,495,936 bytes. Its MD5 matched the card's SYSTEM.MD5 (`eafac6ded2784ce9f6c4152d7d28e577`). A truncated download left no partial payload and a pre-existing output was refused.
+
+### Android app
+
 Use PowerShell 7 on Windows, JDK 25, Android platform 35, build tools 36.0.0 and NDK 27.3.13750724 under ANDROID_HOME. Install WSL Ubuntu with git, curl, patch, make, build-essential, gcc-aarch64-linux-gnu and the same Linux NDK under ~/android-sdk/ndk or set NDK in WSL.
 
 Run `./build.ps1`. First build fetches the [DroidDeck PRoot build scripts](https://github.com/Droid-Deck/DroidDeck/tree/eabcfc7b74e34b364050c6449a3e233d9eb1b774/tools/proot) and verified upstream sources. To use the release source supplement, extract it into out/sources before building. The APK is signed with your local key under %LOCALAPPDATA%/ChameleonLandSigning. Keep this private. The optional -Debuggable flag is for local run-as tests.
