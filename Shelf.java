@@ -132,7 +132,7 @@ final class Shelf {
             String[] library=Overlay.library(lower);
             gb=library[3].matches("GB|GBC");
             limit=library[3].equals("PS")?4294967296L:gb?8388608L:67108864L;
-            folder=games!=null?new File(games,"ROMS/"+library[1]):new File(home,"root/"+Overlay.medium(model)+(Overlay.supported(model)?"/Roms/"+library[2]:"/ROMS/"+library[1]));
+            folder=games!=null?new File(games,"ROMS/"+library[1]):new File(home,"root/"+Overlay.medium(model)+(Overlay.supported(model)?"/Roms/"+Overlay.romDir(model,library):"/ROMS/"+library[1]));
         }
         folder.mkdirs();
         File dest=new File(folder,name);
@@ -175,7 +175,7 @@ final class Shelf {
                 for(String part:new String[]{"ROMS","MUOS","Saves","States"})pack(z,slot,part);
             }else if(Overlay.supported(model(id))){
                 File sd=new File(slot,"root/"+Overlay.medium(model(id)));
-                for(String part:new String[]{"Saves","Bios","Roms",".userdata"})pack(z,sd,part);
+                for(String part:new String[]{"Saves",Overlay.SPRUCE.equals(model(id))?"BIOS":"Bios","Roms",".userdata"})pack(z,sd,part);
             }else{
                 File root=new File(slot,"root");
                 for(String part:new String[]{"mnt/mmc","opt/muos/config","opt/muos/share/info/content","opt/muos/share/info/config","root"})
@@ -196,9 +196,14 @@ final class Shelf {
                     String path=e.getName();
                     if(path.equals("platform/MinUI.txt"))platform="MinUI";
                     if(path.equals("platform/NextUI.txt"))platform="NextUI";
+                    if(path.equals("platform/spruceOS.txt"))platform="spruceOS";
+                    if(platform.equals("spruceOS")&&path.startsWith("Saves/")){
+                        if(path.startsWith("Saves/saves/")||path.startsWith("Saves/states/"))path="States/spruceOS/"+path.substring(6);
+                        else continue;
+                    }
                     if(path.startsWith("mnt/mmc/"))path=path.substring(8);
                     for(String[] lib:Overlay.LIBRARIES){
-                        String prefix="Roms/"+lib[2]+"/";
+                        String prefix="Roms/"+lib[platform.equals("spruceOS")?3:2]+"/";
                         if(path.startsWith(prefix)){path="ROMS/"+lib[1]+"/"+path.substring(prefix.length());break;}
                         String shared=".userdata/shared/";
                         if(!platform.isEmpty()&&(path.startsWith(shared+lib[3]+"-"+lib[4]+"/")||path.startsWith(shared+".minui/"+lib[3]+"/"))){

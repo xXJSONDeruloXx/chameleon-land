@@ -119,7 +119,7 @@ public class Bench extends Activity {
         String model=empty?"RG35XX-H":shelf.model(id);
         LinearLayout main=row(landscape),left=row(false),right=row(false);
         left.setBackground(bg(0xffdae0d7,EDGE));left.setPadding(dp(12),dp(9),dp(12),dp(12));
-        String device=shelf.pref.getString(id+".device",model.replace(" / NextUI",""));
+        String device=shelf.pref.getString(id+".device",model.split(" / ")[0]);
         TextView title=text(empty?"Choose your first system":device+"   ▾",19,INK,true);
         if(!empty)action(title,0xffdae0d7,()->device(id));
         left.addView(title,-1,-2);
@@ -154,7 +154,7 @@ public class Bench extends Activity {
     void device(String id){
         String model=shelf.model(id);
         menu("Device   /   "+model,Arrays.asList("Name this handheld","Shell shape","Shell finish","Display resolution","Orientation","Use image defaults"),i->{
-            if(i==0){ask("Handheld name",shelf.pref.getString(id+".device",model.replace(" / NextUI","")),v->{shelf.set(id+".device",v);showPage();});return;}
+            if(i==0){ask("Handheld name",shelf.pref.getString(id+".device",model.split(" / ")[0]),v->{shelf.set(id+".device",v);showPage();});return;}
             if(i==5){
                 SharedPreferences.Editor edit=shelf.pref.edit();
                 for(String key:new String[]{"device","form","color","screen","orientation"})edit.remove(id+"."+key);
@@ -263,7 +263,8 @@ public class Bench extends Activity {
         }).setNegativeButton("Cancel",null).show();
     }
     void flash(){
-        menu("New system card",Arrays.asList("Choose a handheld","muOS   /   Supernova Full R2","MinUI   /   Base ZIP","NextUI   /   H700 base ZIP"),i->{
+        menu("New system card",Arrays.asList("Choose a handheld","muOS   /   Supernova Full R2","MinUI   /   Base ZIP","NextUI   /   H700 base ZIP","spruceOS   /   Miyoo Flip"),i->{
+            if(i==4){flashZip(Overlay.SPRUCE);return;}
             if(i==0){devices();return;}
             if(i==1){flashMu();return;}
             if(i==2){
@@ -283,7 +284,7 @@ public class Bench extends Activity {
             LinearLayout item=row(true);item.setPadding(dp(8),dp(5),dp(8),dp(5));
             put(item,new Deck(this,name,null),dp(98),dp(70),0,3);
             LinearLayout label=row(false);
-            String choices=name.equals("RG35XX-H")?"muOS  •  NextUI":Overlay.supported(name)?"MinUI":name.equals("RG35XX-SP")?"muOS":"muOS (experimental)";
+            String choices=name.equals("RG35XX-H")?"muOS  •  NextUI":name.equals(Overlay.FLIP)?"MinUI  •  spruceOS":Overlay.supported(name)?"MinUI":name.equals("RG35XX-SP")?"muOS":"muOS (experimental)";
             label.addView(text(name,17,INK,true));
             label.addView(text(Overlay.chip(name)+"   /   "+Deck.resolution(name),12,0xff536362,false));
             label.addView(text(choices,13,INK,true));
@@ -291,6 +292,7 @@ public class Bench extends Activity {
             action(item,PAPER,()->{
                 picker.dismiss();
                 if(name.equals("RG35XX-H"))menu(name,Arrays.asList("muOS Supernova","NextUI"),n->{if(n==0)image(name);else flashZip(Overlay.NEXT);});
+                else if(name.equals(Overlay.FLIP))menu(name,Arrays.asList("MinUI","spruceOS"),n->flashZip(n==0?name:Overlay.SPRUCE));
                 else if(Overlay.supported(name))flashZip(name);
                 else image(name);
             });
@@ -301,8 +303,13 @@ public class Bench extends Activity {
     void flashZip(String name){
             target=name;
             boolean next=name.equals(Overlay.NEXT);
+            if(name.equals(Overlay.SPRUCE)&&base()!=null){
+                new AlertDialog.Builder(this).setTitle("spruceOS   /   Miyoo Flip")
+                    .setMessage("Use spruceV4.7.0.7z. Install the ARM64 PyUI runtime and selected cores using your Supernova card’s Linux libraries. Allow 4.1 GB free after downloading.")
+                    .setPositiveButton("Choose 7z",(d,j)->pick(1)).setNeutralButton("Download",(d,j)->url("https://github.com/spruceUI/spruceOS/releases/download/v4.7.0/spruceV4.7.0.7z")).show();return;
+            }
             if(base()==null){
-                new AlertDialog.Builder(this).setTitle("Prepare Linux libraries").setMessage("Install one muOS Supernova card first. Then return here to install "+Overlay.title(name)+" for "+name.replace(" / NextUI","")+".")
+                new AlertDialog.Builder(this).setTitle("Prepare Linux libraries").setMessage("Install one muOS Supernova card first. Then return here to install "+Overlay.title(name)+" for "+name.split(" / ")[0]+".")
                     .setPositiveButton("Choose muOS image",(d,i)->flashMu()).setNegativeButton("Cancel",null).show();return;
             }
             String file=next?"NextUI-20261013-0-base.zip":"MinUI-20251127-1-base.zip";
@@ -334,7 +341,7 @@ public class Bench extends Activity {
     void firmware(){
         body.addView(text("Install on a new card",18,INK,true));
         entry(body,"Choose a handheld","Anbernic   ·   Miyoo   ·   Powkiddy   ·   TrimUI",RED,this::devices);
-        entry(body,"Choose firmware","Download or import an image or base ZIP",0,this::flash);
+        entry(body,"Choose firmware","Download or import an SD image, ZIP or 7z archive",0,this::flash);
         body.addView(text("Upstream downloads",18,INK,true));
         body.addView(text("These links follow the projects. A listing does not mean this build can boot it.",13,INK,false));
         for(String[] item:new String[][]{
@@ -344,7 +351,7 @@ public class Bench extends Activity {
             {"NextUI","TrimUI and Anbernic H700","https://github.com/LoveRetro/NextUI/releases"},
             {"Onion","Miyoo Mini family","https://github.com/OnionUI/Onion/releases"},
             {"Allium","Miyoo Mini family","https://github.com/goweiwen/Allium/releases"},
-            {"spruceOS","Miyoo devices","https://github.com/spruceUI/spruceOS/releases"},
+            {"spruceOS","Miyoo Flip   ·   4.7.0 import supported","https://github.com/spruceUI/spruceOS/releases"},
             {"ROCKNIX","Rockchip and other handhelds","https://github.com/ROCKNIX/distribution/releases"},
             {"ArkOS","RK3326 and RK3566","https://github.com/christianhaitian/arkos/wiki"},
             {"Batocera","Device images","https://batocera.org/download"},
@@ -372,10 +379,10 @@ public class Bench extends Activity {
                 String id=UUID.randomUUID().toString();File slot=shelf.dir(id);
                 if(!slot.mkdir())throw new IOException("Could not create card");
                 try(InputStream in=getContentResolver().openInputStream(uri)){
-                    if(Overlay.supported(profile))Overlay.install(in,slot,profile,base(),this::progress);
+                    if(Overlay.supported(profile))Overlay.install(this,in,slot,profile,base(),this::progress);
                     else new Card(this::progress,shelf.hashes.get(profile)).install(in,slot);
                 }catch(Exception e){Card.cleanup(slot);throw e;}
-                shelf.register(id,profile,Overlay.title(profile)+" "+profile.replace(" / NextUI",""));page=0;
+                shelf.register(id,profile,Overlay.title(profile)+" "+profile.split(" / ")[0]);page=0;
             });
         }else if(req==2)task("Writing card backup",()->shelf.backup(selected,uri));
         else if(req==3)task("Restoring to a new games card",()->{shelf.restore(uri,"Restored games");page=1;});

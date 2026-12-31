@@ -126,14 +126,26 @@ public class Player extends Activity {
             ProcessBuilder pb=new ProcessBuilder(lib+"libsupervise.so",lib+"libproot.so","-r",local("root").getPath(),"-w","/","-b","/proc","-b","/dev/null","-b","/dev/urandom","-b","/dev/zero","/bin/sh","-c",
                 "exec /bin/sh /boot.sh");
             pb.command().addAll(6,Arrays.asList("-b",local("root/usr/lib/libSDL2-2.0.so.0.3200.10").getPath()+":/usr/lib/libSDL2-2.0.so.0.2800.5"));
+            boolean spruce=system.equals(Overlay.SPRUCE);
+            if(spruce){
+                Files.write(local("root/run/cpuinfo").toPath(),"CPU part : 0xd05\n".getBytes());
+                pb.command().addAll(8,Arrays.asList("-b",local("root/run/cpuinfo").getPath()+":/proc/cpuinfo"));
+                pb.command().addAll(6,Arrays.asList("-b",local("root/usr/lib/libSDL2-2.0.so.0.3200.10").getPath()+":/mnt/SDCARD/App/PyUI/dll/libSDL2-2.0.so"));
+            }
             if(system.equals(Overlay.NEXT))
                 pb.command().addAll(6,Arrays.asList("-b",local("root/usr/lib/libSDL2-2.0.so.0.3200.10").getPath()+":/mnt/sdcard/.system/h700/lib/libSDL2-2.0.so.0"));
             if(games!=null&&Overlay.supported(system)){
                 for(String[] dirs:Overlay.LIBRARIES){
                     File libdir=new File(games,"ROMS/"+dirs[1]);libdir.mkdirs();
-                    pb.command().addAll(6,Arrays.asList("-b",libdir.getPath()+":/"+media+"/Roms/"+dirs[2]));
+                    pb.command().addAll(6,Arrays.asList("-b",libdir.getPath()+":/"+media+"/Roms/"+Overlay.romDir(system,dirs)));
                 }
-                if(shelf.pref.getBoolean(card+".saves",false)){
+                if(spruce&&shelf.pref.getBoolean(card+".saves",false)){
+                    for(String part:new String[]{"saves","states"}){
+                        File shared=new File(games,"States/spruceOS/"+part);
+                        shared.mkdirs();
+                        pb.command().addAll(6,Arrays.asList("-b",shared.getPath()+":/"+media+"/Saves/"+part));
+                    }
+                }else if(shelf.pref.getBoolean(card+".saves",false)){
                     File saves=new File(games,"Saves");saves.mkdirs();
                     pb.command().addAll(6,Arrays.asList("-b",saves.getPath()+":/"+media+"/Saves"));
                     for(String[] dirs:Overlay.LIBRARIES){
@@ -165,6 +177,7 @@ public class Player extends Activity {
             env.put("PATH","/system/bin");env.put("TMPDIR","/tmp");
             env.put("TZ",TimeZone.getDefault().getID());
             if(Overlay.supported(system))env.put("CHAMELEON",Overlay.platform(system));
+            if(spruce)env.put("SPRUCE_INPUT","1");
             guest=pb.directory(home).redirectErrorStream(true).redirectOutput(local("boot.log")).start();
             if(closed||isDestroyed()){guest.destroy();return;}
             main.post(()->{pause();draw();new Thread(this::audio,"SDL playback").start();});

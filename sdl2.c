@@ -8,6 +8,7 @@
 #include <time.h>
 #include <stdlib.h>
 #include <pthread.h>
+#include <errno.h>
 #include "audio.h"
 typedef struct {
     int freq;uint16_t format;uint8_t channels,silent;uint16_t samples,padding;unsigned size;
@@ -29,6 +30,14 @@ static int (*peep)(void*,int,int,unsigned,unsigned);
 static int (*poll_event)(void*);
 static unsigned held;
 static int frontend;
+static int spruce;
+static int (*initialize_subsystem)(unsigned);
+static int flip_init(unsigned flags){
+    setenv("SDL_VIDEODRIVER","dummy",1);
+    setenv("SDL_RENDER_DRIVER","software",1);
+    setenv("SDL_AUDIODRIVER","dummy",1);
+    return initialize_subsystem(flags);
+}
 // NextUI's H700 code needs a context for viewport and sync. SDL does the drawing.
 static void *software_context(void *window){return window;}
 static int select_context(void *window,void *context){return 0;}
@@ -150,7 +159,9 @@ static void frame(void *r){
     int w,h;
     if(bus&&!output(r,&w,&h)&&w>0&&h>0&&w<=1920&&h<=1080){
         __atomic_add_fetch(bus+9,1,__ATOMIC_SEQ_CST);
-        int ok=readback(r,NULL,0x16762004,(void*)(bus+1024),4*w);
+        int full[4]={0,0,w,h};
+        if(spruce&&bus[20])memset((void*)(bus+1024),0,w*h*4);
+        int ok=readback(r,spruce?full:NULL,0x16762004,(void*)(bus+1024),4*w);
         bus[5]=w;bus[6]=h;
         __atomic_add_fetch(bus+9,1,__ATOMIC_RELEASE);
         if(!ok)__atomic_add_fetch(bus,1,__ATOMIC_RELEASE);
@@ -172,6 +183,11 @@ int SDL_DYNAPI_entry(unsigned version,void **table,unsigned size){
     }
     // Linux SDL 2.32.10 jump table slots from SDL_dynapi_procs.h.
     open_device=table[40];table[40]=playback;
+    if(getenv("SPRUCE_INPUT")){
+        spruce=1;
+        if(bus)bus[20]=!strcmp(program_invocation_short_name,"ra64.universal");
+        initialize_subsystem=table[14];table[14]=flip_init;
+    }
     if(frontend>=3){
         table[37]=open_legacy;table[43]=pause_audio;table[51]=lock_audio;
         table[53]=unlock_audio;table[55]=close_audio;

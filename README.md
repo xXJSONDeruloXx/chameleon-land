@@ -1,6 +1,6 @@
 # chameleon-land
 
-Build a shelf of virtual handhelds on ARM64 Android. Flash an official muOS SD image, add a games card and run the firmware's own programs. Switch between muOS, MinUI and NextUI from the workbench.
+Build a shelf of virtual handhelds on ARM64 Android. Flash an official muOS SD image, add a games card and run the firmware's own programs. Switch between muOS, MinUI, NextUI and spruceOS from the workbench.
 
 ![Workbench with a blue horizontal handheld and two inserted cards](docs/workbench.png)
 
@@ -9,6 +9,7 @@ Build a shelf of virtual handhelds on ARM64 Android. Flash an official muOS SD i
 | muOS | [Supernova 2612 Full R2](https://github.com/MustardOS/release/releases/tag/2612_SUPERNOVA_FULL_R2) compressed SD image | RG35XX-H and RG35XX-SP. Eight other [H700 image digests](profiles.txt) are experimental. |
 | MinUI | [20251127-1 base ZIP](https://github.com/shauninman/MinUI/releases/tag/v20251127-1) | TrimUI Smart Pro, Miyoo Flip (my355) and Powkiddy RGB30. ARM64 menus, Minarch and Gambatte |
 | NextUI | [6.15.0 base ZIP](https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0) | H700 RG35XX-H menu, Minarch and Gambatte with raw core video |
+| spruceOS | [4.7.0 full 7z](https://github.com/spruceUI/spruceOS/releases/tag/v4.7.0) | Miyoo Flip PyUI, launcher, RetroArch and Gambatte |
 
 The ZIP releases are SD file sets. Install a Supernova card first. Each ZIP installation copies Linux libraries and tools from that card, then runs the selected platform's original launch script and executables. It does not boot a stock TrimUI or Anbernic system. Allow 1.3 GB free per ZIP installation. Only the listed release files pass verification. **Firmware** also links to upstream projects and setup guides. Those listings include devices with no runtime support here.
 
@@ -22,6 +23,18 @@ The ZIP releases are SD file sets. Install a Supernova card first. Each ZIP inst
 4. Allow notifications for session controls. D-pad or left stick navigates, A selects, B returns, and Android Back sends Function. Swipe to move, tap to select, tap the left edge to go back, or hold for host controls. L1 + R1 also opens host controls.
 
 **Only install trusted software.** Ports run native code with the app's access to its files and network. PRoot provides path translation and is not a security boundary. The app does not request root. Uninstalling or clearing app data removes the installed card and saves.
+
+## Trying spruceOS
+
+1. With a Supernova card installed, open **Firmware → Choose a handheld → Miyoo Flip → spruceOS**. Download the full `spruceV4.7.0.7z` archive. Keep 4.1 GB free after downloading it.
+2. Choose the 7z file. The importer checks its SHA-256 and uses the installed Linux 7-Zip tool to extract the Flip runtime, PyUI, themes, scripts, RetroArch and a selection of emulator folders and ARM64 cores. Installation uses about 1.1 GB after removing the temporary copy.
+3. Insert your games card with **Games + saves**. Open **Games → GB** in PyUI. Android Back opens RetroArch's RGUI Quick Menu in Game Boy gameplay. Use **Save State** or **Load State**, or press B and choose **Quit RetroArch** to return to PyUI.
+
+| PyUI | Shared library | RetroArch |
+|---|---|---|
+| ![spruceOS home](docs/spruce.png) | ![Game list and recent frame](docs/spruce-rom.png) | ![Quick Menu](docs/spruce-quick.png) |
+
+The adapter starts `spruce/scripts/principal.sh` with the Flip profile. Its own launcher runs Python 3.10 and PyUI. PyUI reads a virtual Linux input device. Its standard launch script runs `ra64.universal`. The host selects software SDL and RGUI and disables the stock in-game overlay at setup. Game saves and states go under `States/spruceOS` when shared. Settings stay on SD1. This is a selective installation. Other apps, firmware flashing, board services, updates, and the complete core catalogue are outside this profile. Only [GB gameplay](docs/spruce-game.png) has been tested on spruceOS.
 
 ## On the workbench
 
@@ -60,7 +73,7 @@ The card supplies muxfrontend, Pickles, RetroArch, the cores, PortMaster and lau
 
 The [Flip](docs/my355.png) and [RGB30](docs/rgb30.png) versions of MinUI loaded a shared Gambatte slot in both directions, including the preview. A second games-card backup and restore verified that the slot, metadata and screenshot survived. The Flip uses SDL keyboard events. The RGB30 reads Linux input events from an app-local adapter. Its binaries declare a Rockchip RGA dependency without importing RGA functions. The adapter occupies that library slot and SDL performs the drawing. Both use a timed callback to deliver legacy SDL stereo samples. No Rockchip CPU or graphics chip is emulated.
 
-The MinUI Miyoo Mini and A30 builds are ARM32 and cannot run on this ARM64-only test device. The Flip profile is for the RK3566 model. Onion, Allium, spruceOS, KNULLI, ArkOS, ROCKNIX and Batocera remain reference links.
+The MinUI Miyoo Mini and A30 builds are ARM32 and cannot run on this ARM64-only test device. The Flip profile is for the RK3566 model. Onion, Allium, KNULLI, ArkOS, ROCKNIX and Batocera remain reference links.
 
 On a Pocket FIT Elite running Android 16, the image picker completed installation, Back opened muOS help and Applications opened the native list. Spark Garden ran via the card's Gambatte core and Pickles. Moving after quicksave and quickloading reproduced the saved screenshot byte for byte. Live suspend and resume preserved the running game. PortMaster downloaded its catalogue and [installed 2048](docs/install.png). Its own shell script launched [RetroArch 1.22.2](docs/quick-menu.png) with the downloaded ARM64 core. Movement, scoring, exit and relaunch worked.
 

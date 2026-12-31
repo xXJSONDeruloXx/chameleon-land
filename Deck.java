@@ -21,7 +21,7 @@ final class Deck extends View {
         p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextAlign(Paint.Align.CENTER);p.setTextSize(size);p.setColor(color);c.drawText(t,x,y,p);
     }
     protected void onDraw(Canvas c){
-        boolean flip=model.endsWith("SP")||model.equals(Overlay.FLIP),vertical=model.endsWith("V")||model.endsWith("PLUS")||model.endsWith("2024");
+        boolean flip=model.endsWith("SP")||model.equals(Overlay.FLIP)||model.equals(Overlay.SPRUCE),vertical=model.endsWith("V")||model.endsWith("PLUS")||model.endsWith("2024");
         if(form!=0){flip=form==3;vertical=form==2;}
         float width=vertical||flip?156:352,height=vertical||flip?246:170;
         float scale=Math.min(getWidth()/width,getHeight()/height);
