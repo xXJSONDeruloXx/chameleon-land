@@ -6,6 +6,16 @@ export SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy SDL_RENDER_DRIVER=software
 export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 export SDL_DYNAMIC_API=/sdl2.so
 ln -sfn /proc/self/fd /dev/fd
+if [ -n "$CHAMELEON" ]; then
+    SD=/mnt/SDCARD
+    if [ "$CHAMELEON" = h700 ]; then
+        echo /h700.so >>/etc/ld.so.preload
+        SD=/mnt/sdcard
+        ln -sfn /mnt/sdcard /mnt/SDCARD
+    fi
+    cd "$SD/.system/$CHAMELEON/paks/MinUI.pak" || exit 2
+    exec /bin/sh ./launch.sh
+fi
 mkdir -p /dev/shm/portmaster
 rm -f /dev/shm/portmaster/pm_input /dev/shm/portmaster/pm_done
 mkdir -p /mnt/mmc/ROMS/Ports

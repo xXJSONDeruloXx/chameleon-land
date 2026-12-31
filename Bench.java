@@ -1,0 +1,350 @@
+package io.github.jsonderulo.chameleonland;
+import android.app.*;
+import android.os.*;
+import android.content.*;
+import android.content.res.Configuration;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.net.Uri;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+import java.io.*;
+import java.util.concurrent.*;
+import java.util.function.*;
+
+public class Bench extends Activity {
+    static final int INK=0xff172526,PAPER=0xfff4f0e6,EDGE=0xffd8d5c9,MINT=0xffa5e7c2,RED=0xfffe784d;
+    Shelf shelf;
+    String target,selected;
+    final ExecutorService work=Executors.newSingleThreadExecutor();
+    int page;
+    boolean busy;
+    String progress="";
+    TextView note;
+    LinearLayout body;
+    boolean landscape;
+    int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    LinearLayout row(boolean horizontal){
+        LinearLayout r=new LinearLayout(this);r.setOrientation(horizontal?0:1);r.setGravity(Gravity.CENTER_VERTICAL);return r;
+    }
+    void put(LinearLayout parent,View view,int w,int h,float weight,int margin){
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(w,h,weight);
+        int m=dp(margin);lp.setMargins(m,m,m,m);parent.addView(view,lp);
+    }
+    TextView text(String str,int size,int color,boolean bold){
+        TextView t=new TextView(this);t.setText(str);t.setTextSize(size);t.setTextColor(color);
+        t.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));
+        t.setGravity(Gravity.CENTER_VERTICAL);t.setPadding(dp(5),dp(4),dp(5),dp(4));return t;
+    }
+    GradientDrawable bg(int color,int stroke){
+        GradientDrawable d=new GradientDrawable();d.setCornerRadius(dp(13));d.setColor(color);d.setStroke(dp(1),stroke);return d;
+    }
+    void action(View v,int color,Runnable fn){
+        StateListDrawable state=new StateListDrawable();
+        state.addState(new int[]{android.R.attr.state_pressed},bg(RED,INK));
+        state.addState(new int[]{android.R.attr.state_focused},bg(color,RED));
+        state.addState(new int[]{},bg(color,color==0xffffffff?EDGE:color));
+        v.setBackground(state);v.setFocusable(true);v.setClickable(true);v.setOnClickListener(x->fn.run());
+        v.setOnFocusChangeListener((view,focus)->{view.setScaleX(focus?.98f:1);view.setScaleY(focus?.98f:1);});
+    }
+    TextView button(String s,int color,Runnable fn){
+        TextView t=text(s,15,color==INK?PAPER:INK,true);t.setGravity(Gravity.CENTER);t.setMinHeight(dp(48));
+        t.setPadding(dp(9),dp(5),dp(9),dp(5));action(t,color,fn);return t;
+    }
+    void entry(LinearLayout p,String title,String caption,int tint,Runnable fn){
+        LinearLayout r=row(true);r.setPadding(dp(10),dp(9),dp(11),dp(9));action(r,0xffffffff,fn);
+        if(tint!=0)put(r,new Chip(this,tint),dp(44),dp(53),0,2);
+        LinearLayout labels=row(false);
+        labels.addView(text(title,16,INK,true));labels.addView(text(caption,12,0xff536362,false));
+        put(r,labels,0,-2,1,2);r.addView(text("›",24,INK,true));put(p,r,-1,-2,0,4);
+    }
+    static class Chip extends View{
+        int tint;
+        Chip(Context c,int tint){super(c);this.tint=tint;}
+        protected void onDraw(Canvas c){
+            c.scale(getWidth()/44f,getHeight()/53f);
+            Paint p=new Paint(3);
+            Path s=new Path();s.moveTo(3,1);s.lineTo(31,1);s.lineTo(41,11);s.lineTo(41,50);s.lineTo(3,50);s.close();
+            p.setColor(INK);c.drawPath(s,p);p.setColor(tint);c.drawRoundRect(5,17,39,47,3,3,p);
+            p.setColor(0xffd5b871);for(int i=0;i<6;i++)c.drawRect(7+4*i,4,10+4*i,12,p);
+            p.setColor(INK);p.setTextSize(10);p.setFakeBoldText(true);c.drawText(tint==MINT?"SD2":"SD1",12,36,p);
+        }
+    }
+    public void onCreate(Bundle b){
+        super.onCreate(b);shelf=new Shelf(this);
+        if(b!=null){target=b.getString("target");selected=b.getString("selected");page=b.getInt("page");}
+        getWindow().setStatusBarColor(INK);getWindow().setNavigationBarColor(INK);showPage();
+    }
+    public void onSaveInstanceState(Bundle b){b.putString("target",target);b.putString("selected",selected);b.putInt("page",page);super.onSaveInstanceState(b);}
+    public void onConfigurationChanged(Configuration cfg){super.onConfigurationChanged(cfg);showPage();}
+    public void onBackPressed(){if(busy)return;if(page!=0)go(0);else finish();}
+    public void onDestroy(){work.shutdown();super.onDestroy();}
+    protected void onResume(){super.onResume();if(!busy)showPage();}
+    void go(int n){page=n;showPage();}
+    void showPage(){
+        if(isDestroyed())return;
+        if(!busy)orient(shelf.current());
+        Configuration cfg=getResources().getConfiguration();
+        landscape=cfg.screenWidthDp>=640&&shelf.orientation(shelf.current())!=1;
+        LinearLayout shell=row(false);shell.setBackgroundColor(PAPER);
+        shell.setOnApplyWindowInsetsListener((v,insets)->{
+            v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        LinearLayout top=row(true);top.setPadding(dp(10),dp(6),dp(10),dp(6));top.setBackgroundColor(INK);
+        ImageView logo=new ImageView(this);logo.setImageResource(getApplicationInfo().icon);
+        put(top,logo,dp(38),dp(38),0,0);put(top,text("chameleon-land",18,PAPER,true),0,-2,1,0);
+        top.addView(text(gb(shelf.cards.getUsableSpace())+" free",12,MINT,true));shell.addView(top,-1,-2);
+        if(!busy){
+            LinearLayout tabs=row(true);tabs.setPadding(dp(8),dp(4),dp(8),0);
+            String[] names={"Workbench","Cards","Firmware"};
+            for(int i=0;i<3;i++){int n=i;put(tabs,button(names[i],i==page?INK:PAPER,()->go(n)),0,-2,1,2);}
+            shell.addView(tabs,-1,-2);
+        }
+        ScrollView sc=new ScrollView(this);sc.setFillViewport(true);
+        body=row(false);body.setGravity(Gravity.TOP);body.setPadding(dp(12),dp(8),dp(12),dp(24));
+        sc.addView(body);put(shell,sc,-1,0,1,0);
+        if(busy){
+            ProgressBar bar=new ProgressBar(this);put(body,bar,-1,dp(60),0,20);note=text(progress,19,INK,true);note.setGravity(Gravity.CENTER);body.addView(note,-1,-2);
+            body.addView(text("Keep the app open until this finishes.",14,INK,false));
+        }else if(page==0)bench();
+        else if(page==1)cards();
+        else firmware();
+        shelf.display(this,shell,shelf.current());
+    }
+    String gb(long bytes){return String.format(Locale.ROOT,bytes>=1000000000?"%.1f GB":"%.1f MB",bytes/(bytes>=1000000000?1e9:1e6));}
+    void bench(){
+        String id=shelf.current();boolean empty=id.isEmpty();
+        String model=empty?"RG35XX-H":shelf.model(id);
+        LinearLayout main=row(landscape),left=row(false),right=row(false);
+        left.setBackground(bg(0xffdae0d7,EDGE));left.setPadding(dp(12),dp(9),dp(12),dp(12));
+        String device=shelf.pref.getString(id+".device",model.replace(" / NextUI",""));
+        TextView title=text(empty?"Choose your first system":device+"   ▾",19,INK,true);
+        if(!empty)action(title,0xffdae0d7,()->device(id));
+        left.addView(title,-1,-2);
+        Deck art=new Deck(this,model,empty?null:shelf.name(id));
+        if(!empty){
+            art.form=shelf.pref.getInt(id+".form",0);
+            art.color=shelf.pref.getInt(id+".color",0);
+            art.setOnClickListener(v->device(id));
+        }
+        put(left,art,-1,dp(landscape?155:148),0,2);
+        put(left,button(empty?"Flash a system card":"▶    Power on",empty?RED:MINT,()->{
+            if(empty)flash();else startActivity(new Intent(this,Player.class).putExtra("card",id));
+        }),-1,-2,0,1);
+        if(landscape){put(main,left,0,-2,1,3);put(main,right,0,-2,1,3);}
+        else{put(main,left,-1,-2,0,3);put(main,right,-1,-2,0,3);}
+        body.addView(main,-1,-2);
+        if(empty){
+            entry(right,"System card","Flash an original microSD image or insert a card from your shelf.",RED,()->go(1));
+            entry(right,"Games card","Make a reusable card for games and saves.",MINT,()->go(1));
+            entry(right,"Find firmware","Browse downloads and compatibility.",0,()->go(2));return;
+        }
+        entry(right,shelf.name(id),"SD1   /   System   ·   "+Overlay.title(model),RED,()->manage(id));
+        String data=shelf.game(id);
+        entry(right,data.isEmpty()?"Insert games card":shelf.name(data),data.isEmpty()?"SD2   /   Optional   ·   Using SD1 for games":"SD2   /   Shared library",MINT,()->chooseData(id));
+        LinearLayout extra=row(true);
+        put(extra,button("Swap system",0xffffffff,()->go(1)),0,-2,1,3);
+        put(extra,button("Controls",0xffffffff,()->controls(id)),0,-2,1,3);
+        right.addView(extra,-1,-2);
+        TextView hardware=text((model.equals(Overlay.MINI)?"Allwinner A133P":"Allwinner H700")+"   /   "+shelf.pref.getString(id+".screen",Deck.resolution(model))+"   /   Edit device",13,0xff50645f,true);
+        action(hardware,PAPER,()->device(id));right.addView(hardware,-1,-2);
+    }
+    void device(String id){
+        String model=shelf.model(id);
+        menu("Device   /   "+model,Arrays.asList("Name this handheld","Shell shape","Shell finish","Display resolution","Orientation","Use image defaults"),i->{
+            if(i==0){ask("Handheld name",shelf.pref.getString(id+".device",model.replace(" / NextUI","")),v->{shelf.set(id+".device",v);showPage();});return;}
+            if(i==5){
+                SharedPreferences.Editor edit=shelf.pref.edit();
+                for(String key:new String[]{"device","form","color","screen","orientation"})edit.remove(id+"."+key);
+                edit.apply();orient(id);showPage();return;
+            }
+            if(i==3){
+                ask("Display bounds in pixels (width x height)",shelf.pref.getString(id+".screen",Deck.resolution(model)),v->{
+                    if(!v.matches("[0-9]{2,4} *[xX×] *[0-9]{2,4}")){toast("Enter a size like 640 x 480");return;}
+                    String[] size=v.split(" *[xX×] *");
+                    int w=Integer.parseInt(size[0]),h=Integer.parseInt(size[1]);
+                    if(w<96||h<96||w>4096||h>4096||w>3*h||h>3*w){toast("Use 96–4096 pixels and an aspect ratio within 3:1");return;}
+                    shelf.set(id+".screen",w+" × "+h);showPage();
+                });return;
+            }
+            String key=i==1?"form":i==2?"color":"orientation";
+            menu(i==1?"Shell shape":i==2?"Finish":"Orientation",i==1?Arrays.asList("Original","Horizontal","Vertical","Clamshell"):i==2?Arrays.asList("Graphite","Berry","Ocean","Sand"):Arrays.asList("Follow Android","Portrait","Landscape"),n->{
+                shelf.pref.edit().putInt(id+"."+key,n).apply();orient(id);showPage();
+            });
+        });
+    }
+    void orient(String id){
+        setRequestedOrientation(shelf.orientation(id));
+    }
+    void cards(){
+        LinearLayout actions=row(true);
+        put(actions,button("＋ Flash image",RED,this::flash),0,-2,1,3);
+        put(actions,button("＋ Games card",MINT,this::newGames),0,-2,1,3);
+        body.addView(actions,-1,-2);
+        for(boolean data:new boolean[]{false,true}){
+            body.addView(text(data?"Games & saves":"System cards",18,INK,true));
+            ArrayList<String> ids=shelf.list(data);
+            if(ids.isEmpty())body.addView(text(data?"A games card can move between systems.":"Flash a firmware image to get started.",14,INK,false));
+            for(String id:ids){
+                boolean inserted=id.equals(shelf.current())||id.equals(shelf.game(shelf.current()));
+                entry(body,shelf.name(id),(inserted?"Inserted   ·   ":"")+(data?"Shared data":shelf.model(id)+"   ·   "+Overlay.title(shelf.model(id))),data?MINT:RED,()->manage(id));
+            }
+        }
+        put(body,button("Restore games and saves from ZIP",0xffffffff,()->pick(3)), -1,-2,0,4);
+    }
+    void newGames(){ask("Name your games card","Games "+(shelf.list(true).size()+1),name->{
+        try{String data=shelf.createData(name);if(!shelf.current().isEmpty())attach(shelf.current(),data);else go(1);}
+        catch(Exception e){error(e);}
+    });}
+    void attach(String id,String data){
+        new AlertDialog.Builder(this).setTitle("Insert "+shelf.name(data)+"?").setMessage("Games will come from this card. The system card’s library stays on SD1 and returns when you eject SD2. Share saves only with compatible cores.")
+            .setPositiveButton("Games + saves",(d,i)->mount(id,data,true)).setNeutralButton("Games only",(d,i)->mount(id,data,false)).setNegativeButton("Cancel",(d,i)->showPage()).show();
+    }
+    void mount(String id,String data,boolean saves){shelf.set(id+".sd",data);shelf.pref.edit().putBoolean(id+".saves",saves).apply();go(0);}
+    void chooseData(String id){
+        ArrayList<String> ids=shelf.list(true);ArrayList<String> opts=new ArrayList<>();
+        for(String card:ids)opts.add(shelf.name(card));
+        opts.add("Create games card");opts.add("Eject and use SD1");
+        menu("Games card",opts,i->{if(i<ids.size())attach(id,ids.get(i));else if(i==ids.size())newGames();else mount(id,"",false);});
+    }
+    void manage(String id){
+        selected=id;boolean data=shelf.model(id).equals("data");
+        TextView details=text("Measuring storage…",14,PAPER,false);details.setPadding(dp(22),dp(8),dp(20),dp(8));
+        String[] actions={data?"Insert into current device":"Insert system card","Rename","Back up data","Eject","Delete card"};
+        LinearLayout opts=row(false);opts.addView(details);
+        ScrollView scroll=new ScrollView(this);scroll.addView(opts);
+        AlertDialog box=new AlertDialog.Builder(this).setTitle(shelf.name(id)).setView(scroll).setNegativeButton("Close",null).create();
+        for(int i=0;i<actions.length;i++){
+            int n=i;
+            TextView t=button(actions[i],i==4?0xffffd6c4:PAPER,()->{
+                box.dismiss();
+                switch(n){
+                case 0:
+                    if(data){if(shelf.current().isEmpty())toast("Insert a system card first");else attach(shelf.current(),id);}
+                    else{shelf.set("current",id);go(0);}break;
+                case 1:ask("Rename card",shelf.name(id),name->{shelf.set(id+".name",name);showPage();});break;
+                case 2:backup(id);break;
+                case 3:
+                    if(data&&id.equals(shelf.game(shelf.current())))mount(shelf.current(),"",false);
+                    else if(id.equals(shelf.current())){shelf.set("current","");showPage();}
+                    else toast("Already ejected");break;
+                case 4:new AlertDialog.Builder(this).setTitle("Delete "+shelf.name(id)+"?").setMessage("This permanently removes this virtual card and everything on it. Other cards and the original download stay intact. Backups include card data, not the system image.")
+                    .setPositiveButton("Back up first",(d,w)->backup(id)).setNeutralButton("Delete card",(d,w)->task("Removing card",()->shelf.delete(id))).setNegativeButton("Cancel",null).show();
+                }
+            });put(opts,t,-1,-2,0,2);
+        }
+        box.show();work.execute(()->{long bytes=Shelf.size(shelf.dir(id));runOnUiThread(()->details.setText(gb(bytes)+"   ·   "+(data?"Games card":shelf.model(id))));});
+    }
+    void controls(String id){
+        String key=id+".pad";
+        boolean on=shelf.pref.getBoolean(key,false);
+        menu("On-screen controls",Arrays.asList(on?"Hide controls":"Show controls","Size","Opacity","Swap A and B","Reset layout"),i->{
+            SharedPreferences.Editor e=shelf.pref.edit();
+            if(i==0)e.putBoolean(key,!on);
+            if(i==1||i==2){
+                menu(i==1?"Button size":"Opacity",i==1?Arrays.asList("Small","Medium","Large"):Arrays.asList("35%","60%","90%"),n->
+                    e.putInt(id+(i==1?".size":".alpha"),n).putBoolean(key,true).apply());return;
+            }
+            if(i==3)e.putBoolean(id+".swap",!shelf.pref.getBoolean(id+".swap",false));
+            if(i==4)e.remove(key).remove(id+".size").remove(id+".alpha").remove(id+".swap");
+            e.apply();toast("Controls updated");
+        });
+    }
+    void menu(String title,List<String> choices,IntConsumer fn){
+        new AlertDialog.Builder(this).setTitle(title).setItems(choices.toArray(new String[0]),(d,i)->fn.accept(i)).show();
+    }
+    void ask(String title,String initial,Consumer<String> fn){
+        EditText field=new EditText(this);field.setText(initial);field.setSelectAllOnFocus(true);field.setSingleLine(true);
+        new AlertDialog.Builder(this).setTitle(title).setView(field).setPositiveButton("Save",(d,i)->{
+            String value=field.getText().toString().trim();
+            if(value.isEmpty()||value.length()>48)toast("Choose 1–48 characters");else fn.accept(value);
+        }).setNegativeButton("Cancel",null).show();
+    }
+    void flash(){
+        menu("New system card",Arrays.asList("muOS   /   Full R2 image","MinUI   /   TrimUI Smart Pro","NextUI   /   Anbernic H700"),i->{
+            if(i==0){flashMu();return;}
+            target=i==1?Overlay.MINI:Overlay.NEXT;
+            if(base()==null){toast("Install a Supernova card first for ARM64 libraries");return;}
+            String file=i==1?"MinUI-20251127-1-base.zip":"NextUI-20261013-0-base.zip";
+            String source=i==1?"shauninman/MinUI/releases/download/v20251127-1/":"LoveRetro/NextUI/releases/download/v6.15.0/";
+            new AlertDialog.Builder(this).setTitle("Experimental   /   "+Overlay.title(target))
+                .setMessage("Select "+file+". This card uses the release’s ARM64 programs with a private copy of Linux libraries from your Supernova card. Allow 1.3 GB free.")
+                .setPositiveButton("Choose ZIP",(d,j)->pick(1)).setNeutralButton("Download",(d,j)->url("https://github.com/"+source+file)).show();
+        });
+    }
+    File base(){
+        for(String id:shelf.list(false))if(!Overlay.supported(shelf.model(id)))return new File(shelf.dir(id),"root");
+        return null;
+    }
+    void flashMu(){
+        List<String> devices=new ArrayList<>(shelf.hashes.keySet());
+        devices.remove("RG35XX-H");devices.add(0,"RG35XX-H");
+        List<String> captions=new ArrayList<>();
+        for(String name:devices)captions.add(name+"    "+Deck.resolution(name)+(name.matches("RG35XX-(H|SP)")?"    Tested":"    Experimental"));
+        menu("Select the image’s target",captions,i->{
+            target=devices.get(i);
+            new AlertDialog.Builder(this).setTitle("Flash "+target).setMessage("Use the original muOS Supernova 2612 Full R2 .img.xz. Keep 8.2 GB free after downloading. This creates a new virtual card without changing your file.")
+              .setPositiveButton("Choose image",(d,n)->pick(1)).setNeutralButton("Download",(d,n)->url("https://github.com/MustardOS/release/releases/download/2612_SUPERNOVA_FULL_R2/MustardOS_Anbernic-"+target+"_2612_979c89724.img.xz")).setNegativeButton("Cancel",null).show();
+        });
+    }
+    void url(String address){
+        try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(address)));}
+        catch(ActivityNotFoundException e){toast("No browser installed");}
+    }
+    void firmware(){
+        body.addView(text("Install on a new card",18,INK,true));
+        entry(body,"Flash a system card","muOS Full R2   ·   MinUI   ·   NextUI",RED,this::flash);
+        body.addView(text("Upstream downloads",18,INK,true));
+        body.addView(text("These links follow the projects. A listing does not mean this build can boot it.",13,INK,false));
+        for(String[] item:new String[][]{
+            {"MustardOS","Current releases","https://muos.dev/release/current"},
+            {"KNULLI","Anbernic XX and TrimUI","https://knulli.org/play/install/"},
+            {"MinUI","Base system and SD files","https://github.com/shauninman/MinUI/releases"},
+            {"NextUI","TrimUI and Anbernic H700","https://github.com/LoveRetro/NextUI/releases"},
+            {"Onion","Miyoo Mini family","https://github.com/OnionUI/Onion/releases"},
+            {"Allium","Miyoo Mini family","https://github.com/goweiwen/Allium/releases"},
+            {"spruceOS","Miyoo devices","https://github.com/spruceUI/spruceOS/releases"},
+            {"ROCKNIX","Rockchip and other handhelds","https://github.com/ROCKNIX/distribution/releases"},
+            {"ArkOS","RK3326 and RK3566","https://github.com/christianhaitian/arkos/wiki"},
+            {"Batocera","Device images","https://batocera.org/download"},
+            {"Retro Game Corps","Anbernic XX setup guide","https://retrogamecorps.com/2024/06/07/anbernic-rg35xx-family-starter-guide/"},
+            {"Retro Game Corps","Miyoo Mini and Onion setup guide","https://retrogamecorps.com/2022/01/27/miyoo-mini-onion-guide/"}
+        })entry(body,item[0]+"  ↗",item[1],0,()->url(item[2]));
+    }
+    void pick(int request){startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),request);}
+    void backup(String id){
+        selected=id;startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"Chameleon-"+shelf.name(id).replaceAll("[^a-zA-Z0-9-]","_")+".zip"),2);
+    }
+    public void onActivityResult(int req,int result,Intent intent){
+        super.onActivityResult(req,result,intent);if(result!=RESULT_OK||intent==null||intent.getData()==null)return;
+        Uri uri=intent.getData();
+        if(req==1){
+            String profile=target;
+            task("Preparing "+profile,()->{
+                String id=UUID.randomUUID().toString();File slot=shelf.dir(id);
+                if(!slot.mkdir())throw new IOException("Could not create card");
+                try(InputStream in=getContentResolver().openInputStream(uri)){
+                    if(Overlay.supported(profile))Overlay.install(in,slot,profile,base(),this::progress);
+                    else new Card(this::progress,shelf.hashes.get(profile)).install(in,slot);
+                }catch(Exception e){Card.cleanup(slot);throw e;}
+                shelf.register(id,profile,Overlay.title(profile)+" "+profile.replace(" / NextUI",""));page=0;
+            });
+        }else if(req==2)task("Writing card backup",()->shelf.backup(selected,uri));
+        else if(req==3)task("Restoring to a new games card",()->{shelf.restore(uri,"Restored games");page=1;});
+    }
+    interface Job{void run()throws Exception;}
+    void progress(String s){runOnUiThread(()->{progress=s;if(note!=null)note.setText(s);});}
+    void task(String msg,Job job){
+        busy=true;progress=msg;showPage();getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        work.execute(()->{
+            Exception problem=null;
+            try{job.run();}catch(Exception e){problem=e;}
+            Exception failure=problem;
+            runOnUiThread(()->{if(isDestroyed())return;busy=false;getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);showPage();if(failure!=null)error(failure);else toast("Done");});
+        });
+    }
+    void error(Exception e){new AlertDialog.Builder(this).setTitle("Card operation failed").setMessage(e.getMessage()).setPositiveButton("Close",null).show();}
+    void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+}

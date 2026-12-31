@@ -18,9 +18,11 @@ final class Card {
     long base;
     int group;
     int files;
-    Card(Consumer<String> status){this.status=status;}
+    final String digest;
+    Card(Consumer<String> status){this(status,SHA);}
+    Card(Consumer<String> status,String digest){this.status=status;this.digest=digest;}
     static void require(boolean valid)throws IOException{
-        if(!valid)throw new IOException("Expected the original RG35XX-H Supernova Full R2 .img.xz");
+        if(!valid)throw new IOException("Select the original Supernova Full R2 .img.xz for the chosen device");
     }
     void install(InputStream source,File parent)throws Exception{
         File img=new File(parent,"card.tmp"),dest=new File(parent,"root"),stage=new File(parent,"install");
@@ -40,7 +42,7 @@ final class Card {
             }
             StringBuilder hex=new StringBuilder();
             for(byte b:md.digest())hex.append(String.format(Locale.ROOT,"%02x",b&255));
-            require(hex.toString().equals(SHA));
+            require(hex.toString().equals(digest));
             try(RandomAccessFile f=new RandomAccessFile(img,"r")){
                 disk=f;
                 ByteBuffer header=at(512,128);

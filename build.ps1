@@ -16,13 +16,16 @@ if (!(Test-Path "$keys\release.jks")) {
 try {
     $env:CHAM_STORE=[Net.NetworkCredential]::new('',(Get-Content "$keys\password" | ConvertTo-SecureString)).Password
     New-Item -Force -ItemType Directory out/imageclasses,out/system,out/lib/arm64-v8a|Out-Null
+    Get-ChildItem -LiteralPath out/imageclasses -Recurse -File -Filter '*.class' | Remove-Item
     if(!(Test-Path out/xz.jar)){Invoke-WebRequest https://repo.maven.apache.org/maven2/org/tukaani/xz/1.10/xz-1.10.jar -OutFile out/xz.jar}
     if((Get-FileHash out/xz.jar).Hash -ne '95C63C1A55B22DD6453890A419CC1A640F790BBF7D8AE82DB1E30AEFEFB08888'){throw 'XZ digest mismatch'}
     & "$env:ANDROID_HOME/ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe" --target=aarch64-linux-android28 -O2 "-Wl,-z,max-page-size=16384" supervise.c -o out/lib/arm64-v8a/libsupervise.so
     wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 panel.c -o out/system/panel.so -ldl
+    wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 h700.c -o out/system/h700.so
     Copy-Item boot.sh out/system/
+    Copy-Item profiles.txt out/system/
     wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 sdl2.c -o out/system/sdl2.so -ldl
-    javac --release 11 -encoding UTF-8 -classpath "$jar;out/xz.jar" -d out/imageclasses Player.java Card.java
+    javac --release 11 -encoding UTF-8 -classpath "$jar;out/xz.jar" -d out/imageclasses Player.java Card.java Bench.java Deck.java Shelf.java Overlay.java
     & "$tools\d8.bat" --release --min-api 28 --lib $jar --output out out/xz.jar (Get-ChildItem out/imageclasses -Recurse -Filter '*.class').FullName
     $flags=@()
     if($Debuggable){$flags+='--debug-mode'}

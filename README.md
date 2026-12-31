@@ -1,6 +1,16 @@
 # chameleon-land
 
-Run the ARM64 userspace from a MustardOS SD card image on an Android handheld. This independent preview supports **RG35XX-H, Supernova Full R2, 2612**.
+Build a shelf of virtual handhelds on ARM64 Android. Flash an official muOS SD image, add a games card and run the firmware's own programs. Switch between muOS, MinUI and NextUI from the workbench.
+
+![Workbench with a blue horizontal handheld and two inserted cards](docs/workbench.png)
+
+| Firmware | Source to select | Tested on Pocket FIT Elite |
+|---|---|---|
+| muOS | [Supernova 2612 Full R2](https://github.com/MustardOS/release/releases/tag/2612_SUPERNOVA_FULL_R2) compressed SD image | RG35XX-H and RG35XX-SP. Eight other [H700 image digests](profiles.txt) are experimental. |
+| MinUI | [20251127-1 base ZIP](https://github.com/shauninman/MinUI/releases/tag/v20251127-1) | TrimUI Smart Pro ARM64 menu, Minarch and Gambatte |
+| NextUI | [6.15.0 base ZIP](https://github.com/LoveRetro/NextUI/releases/tag/v6.15.0) | H700 RG35XX-H menu, Minarch and Gambatte with raw core video |
+
+The ZIP releases are SD file sets. Install a Supernova card first. Each ZIP installation copies Linux libraries and tools from that card, then runs the selected platform's original launch script and executables. It does not boot a stock TrimUI or Anbernic system. Allow 1.3 GB free per ZIP installation. Only the listed release files pass verification. **Firmware** also links to upstream projects and setup guides. Those listings include devices with no runtime support here.
 
 ![Supernova running on an Android handheld](docs/supernova.png)
 
@@ -8,10 +18,22 @@ Run the ARM64 userspace from a MustardOS SD card image on an Android handheld. T
 
 1. Install [the preview APK](https://github.com/xXJSONDeruloXx/chameleon-land/releases). Use an ARM64 device with at least 8.2 GB free in addition to your download.
 2. Download [MustardOS_Anbernic-RG35XX-H_2612_979c89724.img.xz](https://github.com/MustardOS/release/releases/download/2612_SUPERNOVA_FULL_R2/MustardOS_Anbernic-RG35XX-H_2612_979c89724.img.xz) from [MustardOS](https://github.com/MustardOS/release/releases/tag/2612_SUPERNOVA_FULL_R2). Keep it compressed.
-3. Choose **Select image**. Keep the app open while it verifies the file, extracts ROOTFS and prepares the writable card. The original stays untouched. Subsequent launches use the installed instance.
+3. Choose **Flash a system card → muOS → RG35XX-H → Choose image**. Keep the app open while it verifies the file, extracts ROOTFS and prepares the writable card. The original stays untouched. Select **Power on**. A v0.1 installation becomes the first card automatically.
 4. Allow notifications for session controls. D-pad or left stick navigates, A selects, B returns, and Android Back sends Function. Swipe to move, tap to select, tap the left edge to go back, or hold for host controls. L1 + R1 also opens host controls.
 
 **Only install trusted software.** Ports run native code with the app's access to its files and network. PRoot provides path translation and is not a security boundary. The app does not request root. Uninstalling or clearing app data removes the installed card and saves.
+
+## On the workbench
+
+- Select the handheld name to change its shell, finish, name, display bounds and orientation. The target image fixes the chipset and guest resolution. The display bounds fit the original picture inside a custom aspect ratio. A locked landscape handheld can show a narrow portrait layout.
+- Choose **Controls** to show a multi-touch pad, resize it, set opacity or swap A and B. Tap **⋯** for session actions. **F** sends Function.
+- Open **Cards** to flash a new system or create a reusable games card. SD1 holds a private system and library. Inserting SD2 redirects game imports. Eject it to see the original library again. Each system remembers its selection. PortMaster installations stay with muOS on SD1.
+- Choose **Games only** or **Games + saves** when inserting SD2. Only share saves between compatible cores. The muOS and MinUI-style trees use different save formats and locations. A shared game file does not convert states.
+- Select a card to measure, rename, eject, back up or delete it. Back up both cards separately. ZIPs can include personal settings, ROMs and saves. Keep them private. **Restore games and saves from ZIP** creates a new games card. It restores recognized game and save directories only. Reflash the firmware separately. The ZIP is not a snapshot of running processes.
+
+| MinUI | NextUI | Touch controls |
+|---|---|---|
+| ![Minarch on TrimUI](docs/minui-menu.png) | ![H700 NextUI](docs/nextui-menu.png) | ![Spark Garden on NextUI](docs/touch.png) |
 
 ## Playing something
 
@@ -35,7 +57,11 @@ On a Pocket FIT Elite running Android 16, the image picker completed installatio
 
 The standalone importer was compared against a separate debugfs extraction. Of 21,919 regular files, only the planned audio_ready setting changed at import. Runtime configuration and saves change on boot.
 
-This is a single-image preview. Board telemetry, hardware brightness, Bluetooth, system updates and power operations are unsupported. Battery can show 0%. OpenGL ports, ARM32 software, other cores and hardware, ZIP autoinstall and audio fidelity are unverified. The optional OpenGL splash fails on the software backend. Use the host menu to exit. No affiliation with MustardOS, PortMaster, RetroArch or the device vendors.
+The same SD2 carried Spark Garden and a Pickles quicksave from the SP to the H. A ZIP round trip preserved the complete games card's sorted SHA-256 manifest. Deleting the restored copy left the original manifest unchanged. MinUI and NextUI opened the shared ROM in their own Minarch with Gambatte. Directional input, the native menu and Quit worked. The portrait fallback and touch buttons were exercised on a landscape handheld. A rotating phone and a tablet remain untested.
+
+NextUI uses software SDL with simplified blending. The H700 adapter displays Minarch's uploaded RGBA frames directly, bypassing shader passes. Shader effects, overlays, hardware mixer controls and native GLES rendering are unavailable. This path was tested with the Game Boy core only. The ARM64 restriction applies to the handheld software. ROMs still use the firmware's emulators.
+
+Board telemetry, hardware brightness, Bluetooth, system updates and power operations are unsupported. Battery can show 0%. OpenGL ports, ARM32 software, other cores and hardware, ZIP autoinstall and audio fidelity are unverified. The optional OpenGL splash fails on the software backend. Use the host menu to exit. No affiliation with the projects or device vendors.
 
 ## Build
 

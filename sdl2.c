@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include <string.h>
 #include <time.h>
+#include <stdlib.h>
 #include "audio.h"
 typedef struct {
     int freq;uint16_t format;uint8_t channels,silent;uint16_t samples,padding;unsigned size;
@@ -26,6 +27,22 @@ static int (*push)(void*);
 static int (*peep)(void*,int,int,unsigned,unsigned);
 static int (*poll_event)(void*);
 static unsigned held;
+static int frontend;
+// NextUI's H700 code needs a context for viewport and sync. SDL does the drawing.
+static void *software_context(void *window){return window;}
+static int select_context(void *window,void *context){return 0;}
+static void close_context(void *context){}
+static int (*blend)(void*,int);
+static int compatible_blend(void *texture,int mode){
+    return blend(texture,mode>8?1:mode);
+}
+static void pace(void);
+static void swap_window(void *window){
+    pace();
+    static void (*swap)(volatile uint32_t*);
+    if(!swap)swap=dlsym(RTLD_DEFAULT,"swap_core");
+    if(swap)swap(bus);
+}
 static void fill_audio(void *arg,uint8_t *data,int len){
     audio.callback(audio.userdata,data,len);
     publish_audio(bus,audio.freq,data,len,audio.format==0x8120);
@@ -50,6 +67,17 @@ static void inject(void){
         int i=__builtin_ctz(edges);edges&=edges-1;
         unsigned down=(mask>>i)&1;
         unsigned event[16]={down?0x300:0x301,0,1,down,scans[i],codes[i]};
+        if(frontend){
+            static const unsigned joy[]={0,2,6,7,0,0,0,0,1,3,4,5,10,11,8,9};
+            event[2]=0;
+            if(i>=4&&i<=7){
+                event[0]=0x602;
+                event[3]=((mask&16?1:0)|(mask&32?4:0)|(mask&64?8:0)|(mask&128?2:0))<<8;
+            }else{
+                event[0]=down?0x603:0x604;
+                event[3]=(frontend==2&&(i==0||i==8)?1-joy[i]:joy[i])|(down<<8);
+            }
+        }
         keys[scans[i]]=down;
         push(event);
     }
@@ -63,14 +91,17 @@ static void *create_window(const char *name,int x,int y,int w,int h,unsigned fla
     return window(name,x,y,w>0?w:640,h>0?h:480,flags&~0x1003U);
 }
 static void *create_renderer(void *win,int index,unsigned flags){return renderer(win,-1,1|(flags&8));}
-static void frame(void *r){
+static void pace(void){
     static int64_t next;
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC,&ts);
     int64_t now=ts.tv_sec*1000000000LL+ts.tv_nsec;
-    if(next>now)usleep((next-now)/1000);
+    if(next>now&&next-now<50000000)usleep((next-now)/1000);
     if(now-next>50000000)next=now;
     next+=16666667;
+}
+static void frame(void *r){
+    pace();
     int w,h;
     if(bus&&!output(r,&w,&h)&&w>0&&h>0&&w<=1920&&h<=1080){
         __atomic_add_fetch(bus+9,1,__ATOMIC_SEQ_CST);
@@ -82,6 +113,9 @@ static void frame(void *r){
     present(r);
 }
 int SDL_DYNAPI_entry(unsigned version,void **table,unsigned size){
+    const char *platform=getenv("CHAMELEON");
+    if(platform)frontend=strcmp(platform,"h700")==0?2:1;
+    if(frontend){setenv("SDL_VIDEODRIVER","dummy",1);setenv("SDL_AUDIODRIVER","dummy",1);}
     void *sdl=dlopen("libSDL2-2.0.so.0",RTLD_NOW|RTLD_LOCAL);
     int (*fill)(unsigned,void**,unsigned)=sdl?dlsym(sdl,"SDL_DYNAPI_entry"):NULL;
     if(!fill||size<471*sizeof(void*)||fill(version,table,size))return -1;
@@ -98,5 +132,9 @@ int SDL_DYNAPI_entry(unsigned version,void **table,unsigned size){
     mode=table[464];window=table[470];
     table[75]=pump_keys;table[76]=events;table[81]=next_key;table[176]=keyboard;
     table[260]=create_renderer;table[305]=frame;table[464]=display;table[470]=create_window;
+    if(frontend==2&&size>=524*sizeof(void*)){
+        table[515]=software_context;table[516]=select_context;table[523]=close_context;
+        blend=table[272];table[272]=compatible_blend;table[522]=swap_window;
+    }
     return 0;
 }

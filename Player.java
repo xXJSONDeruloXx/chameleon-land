@@ -26,7 +26,12 @@ public class Player extends Activity {
     volatile boolean suspended,background,dialog,closed;
     static final int AUDIO=4096+1920*1080*4;
     int held,axes,last;
-    File local(String name){return new File(getFilesDir(),name);}
+    Shelf shelf;
+    String card;
+    File home,games;
+    String system,media;
+    TouchPad pad;
+    File local(String name){return new File(home,name);}
     void message(String text){
         main.post(()->{status.setText(text);status.setVisibility(View.VISIBLE);});
     }
@@ -34,6 +39,16 @@ public class Player extends Activity {
     void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894);}
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
+        shelf=new Shelf(this);
+        card=getIntent().getStringExtra("card");
+        if(card==null)card=shelf.current();
+        if(card.isEmpty()||shelf.model(card).isEmpty()){finish();return;}
+        home=shelf.dir(card);
+        setRequestedOrientation(shelf.orientation(card));
+        system=shelf.model(card);
+        media=system.equals(Overlay.MINI)?"mnt/SDCARD":system.equals(Overlay.NEXT)?"mnt/sdcard":"mnt/mmc";
+        String data=shelf.game(card);
+        if(!data.isEmpty())games=shelf.dir(data);
         active=new WeakReference<>(this);
         FrameLayout screen=new FrameLayout(this);
         screen.setBackgroundColor(0xff101516);
@@ -41,34 +56,41 @@ public class Player extends Activity {
         screen.addView(panel,-1,-1);
         status=new TextView(this);status.setGravity(Gravity.CENTER);status.setTextSize(20);status.setTextColor(0xffffd258);
         screen.addView(status,-1,-1);
+        pad=new TouchPad(this);screen.addView(pad,-1,-1);
+        screen.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->position());
         panel.setOnTouchListener(this::touch);
-        setContentView(screen);immersive();
+        shelf.display(this,screen,card);immersive();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("instance","Session controls",NotificationManager.IMPORTANCE_LOW));
         if(local("root").isDirectory())worker.execute(this::boot);
-        else welcome();
+        else finish();
     }
-    void welcome(){
-        new AlertDialog.Builder(this).setTitle("chameleon-land")
-            .setMessage("Select the original RG35XX-H Supernova Full R2 .img.xz from MustardOS. Allow 8.2 GB of free space during installation. Your source image stays unchanged.\n\nThis runs the card’s ARM64 userspace under Android. Hold the screen for host controls. Back sends Function.")
-            .setPositiveButton("Select image",(d,i)->pick(1)).setNegativeButton("Exit",(d,i)->finish())
-            .setOnCancelListener(d->finish()).show();
+    int setting(String key,int fallback){return shelf.pref.getInt(card+"."+key,fallback);}
+    void position(){
+        boolean visible=shelf.pref.getBoolean(card+".pad",false);
+        pad.setVisibility(visible?View.VISIBLE:View.GONE);
+        View parent=(View)panel.getParent();
+        int w=parent.getWidth(),h=parent.getHeight();
+        if(w>0&&h>0)pad.layoutButtons(w,h);
+        int bottom=visible&&h>w?Math.min((int)(h*.49f),(int)(pad.r*14)):0;
+        int x=0,y=0;
+        if(shelf.pref.contains(card+".screen")){
+            String[] size=shelf.pref.getString(card+".screen","640 × 480").split(" × ");
+            float aspect=Float.parseFloat(size[0])/Float.parseFloat(size[1]);
+            x=Math.max(0,(w-Math.round((h-bottom)*aspect))/2);
+            y=Math.max(0,(h-bottom-Math.round(w/aspect))/2);
+        }
+        panel.setPadding(x,y,x,y+bottom);
     }
     void pick(int code){
         startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),code);
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(result!=RESULT_OK||data==null){if(request==1)welcome();return;}
+        if(result!=RESULT_OK||data==null)return;
         worker.execute(()->{
             try(InputStream in=getContentResolver().openInputStream(data.getData())){
-                if(request==1){
-                    message("Checking Supernova image…");
-                    File old=local("install");
-                    if(old.exists())Card.cleanup(old);
-                    new Card(this::message).install(in,getFilesDir());
-                    boot();
-                }else{
+                {
                     String name;
                     try(android.database.Cursor c=getContentResolver().query(data.getData(),new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
                         if(c==null||!c.moveToFirst())throw new IOException("No filename");
@@ -76,7 +98,7 @@ public class Player extends Activity {
                     }
                     if(name.startsWith(".")||name.length()>120)throw new IOException("Invalid filename");
                     String lower=name.toLowerCase(Locale.ROOT);
-                    if(lower.endsWith(".zip")){
+                    if(lower.endsWith(".zip")&&!Overlay.supported(system)){
                         File zip=local("pending");
                         try(OutputStream out=new FileOutputStream(zip)){
                             byte[] buf=new byte[65536];int n,total=0;
@@ -87,7 +109,9 @@ public class Player extends Activity {
                     }
                     String dir=lower.endsWith(".gb")?"Nintendo Game Boy":lower.endsWith(".gbc")?"Nintendo Game Boy Color":null;
                     if(dir==null)throw new IOException("Select a .gb or .gbc file");
-                    File folder=local("root/mnt/mmc/ROMS/"+dir);folder.mkdirs();
+                    File folder=games==null?local("root/mnt/mmc/ROMS/"+dir):new File(games,"ROMS/"+dir);
+                    if(games==null&&Overlay.supported(system))folder=local("root/"+media+"/Roms/"+(lower.endsWith(".gbc")?"Game Boy Color (GBC)":"Game Boy (GB)"));
+                    folder.mkdirs();
                     File temp=local("pending");
                     try(OutputStream out=new FileOutputStream(temp)){
                         int n,total=0;byte[] b=new byte[65536];
@@ -98,14 +122,13 @@ public class Player extends Activity {
                 }
             }catch(Exception e){
                 toast(e.toString());android.util.Log.e("Card","Import",e);
-                if(request==1)main.post(this::welcome);
             }
         });
     }
     void boot(){
         try{
-            message("Starting MustardOS   /   Supernova 2612");
-            for(String asset:new String[]{"panel.so","boot.sh","sdl2.so"})try(InputStream p=getAssets().open(asset)){
+            message("Starting "+Overlay.title(system));
+            for(String asset:new String[]{"panel.so","boot.sh","sdl2.so","h700.so"})try(InputStream p=getAssets().open(asset)){
                 Files.copy(p,local("root/"+asset).toPath(),StandardCopyOption.REPLACE_EXISTING);
             }
             try(RandomAccessFile f=new RandomAccessFile(local("root/run/panel"),"rw")){
@@ -121,16 +144,65 @@ public class Player extends Activity {
             StringBuilder dns=new StringBuilder();
             if(network!=null)for(java.net.InetAddress addr:network.getDnsServers())dns.append("nameserver ").append(addr.getHostAddress()).append("\n");
             Files.write(local("root/tmp/resolv.conf").toPath(),dns.toString().getBytes());
+            android.os.BatteryManager battery=getSystemService(android.os.BatteryManager.class);
+            int level=battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            if(level>=0&&level<=100){
+                for(String path:new String[]{"axp2202-battery","battery"}){
+                    File supply=local("root/sys/class/power_supply/"+path);
+                    supply.mkdirs();
+                    Files.write(new File(supply,"capacity").toPath(),(level+"\n").getBytes());
+                    Files.write(new File(supply,"status").toPath(),(battery.isCharging()?"Charging\n":"Discharging\n").getBytes());
+                }
+            }
+            if(system.equals(Overlay.NEXT))local("root/sys/class/net/wlan0").mkdirs();
             ProcessBuilder pb=new ProcessBuilder(lib+"libsupervise.so",lib+"libproot.so","-r",local("root").getPath(),"-w","/","-b","/proc","-b","/dev/null","-b","/dev/urandom","-b","/dev/zero","/bin/sh","-c",
                 "exec /bin/sh /boot.sh");
             pb.command().addAll(6,Arrays.asList("-b",local("root/usr/lib/libSDL2-2.0.so.0.3200.10").getPath()+":/usr/lib/libSDL2-2.0.so.0.2800.5"));
+            if(system.equals(Overlay.NEXT))
+                pb.command().addAll(6,Arrays.asList("-b",local("root/usr/lib/libSDL2-2.0.so.0.3200.10").getPath()+":/mnt/sdcard/.system/h700/lib/libSDL2-2.0.so.0"));
+            if(games!=null&&Overlay.supported(system)){
+                for(String pair:new String[]{"Nintendo Game Boy:Game Boy (GB)","Nintendo Game Boy Color:Game Boy Color (GBC)"}){
+                    String[] dirs=pair.split(":");
+                    File libdir=new File(games,"ROMS/"+dirs[0]);libdir.mkdirs();
+                    pb.command().addAll(6,Arrays.asList("-b",libdir.getPath()+":/"+media+"/Roms/"+dirs[1]));
+                }
+                if(shelf.pref.getBoolean(card+".saves",false)){
+                    File saves=new File(games,"Saves");saves.mkdirs();
+                    pb.command().addAll(6,Arrays.asList("-b",saves.getPath()+":/"+media+"/Saves"));
+                }
+            }else if(games!=null){
+                local("root/mnt/mmc/ROMS/Ports").mkdirs();
+                new File(games,"ROMS/Ports").mkdirs();
+                TreeMap<String,String> bindings=new TreeMap<>();
+                bindings.put("/mnt/sdcard",games.getPath());
+                bindings.put("/mnt/mmc/ROMS",new File(games,"ROMS").getPath());
+                bindings.put("/mnt/mmc/ROMS/Ports",local("root/mnt/mmc/ROMS/Ports").getPath());
+                if(shelf.pref.getBoolean(card+".saves",false)){
+                    for(String dir:new String[]{"save","pickles"}){
+                        local("root/mnt/mmc/MUOS/"+dir).mkdirs();
+                        bindings.put("/mnt/mmc/MUOS/"+dir,new File(games,"MUOS/"+dir).getPath());
+                    }
+                }
+                bindings.forEach((dest,src)->pb.command().addAll(6,Arrays.asList("-b",src+":"+dest)));
+            }
             Map<String,String> env=pb.environment();
             env.clear();env.put("PROOT_TMP_DIR",getCacheDir().getPath());env.put("PROOT_LOADER",lib+"libproot-loader.so");
             env.put("PATH","/system/bin");env.put("TMPDIR","/tmp");
             env.put("TZ",TimeZone.getDefault().getID());
-            guest=pb.directory(getFilesDir()).redirectErrorStream(true).redirectOutput(local("boot.log")).start();
-            if(isDestroyed()){guest.destroy();return;}
+            if(Overlay.supported(system))env.put("CHAMELEON",system.equals(Overlay.MINI)?"tg5040":"h700");
+            guest=pb.directory(home).redirectErrorStream(true).redirectOutput(local("boot.log")).start();
+            if(closed||isDestroyed()){guest.destroy();return;}
             main.post(()->{pause();draw();new Thread(this::audio,"SDL playback").start();});
+            if(Overlay.supported(system))main.postDelayed(new Runnable(){
+                int remaining=20;
+                public void run(){
+                    if(closed||isDestroyed()||last!=0||!guest.isAlive())return;
+                    if(!background&&!dialog&&!suspended&&--remaining==0){
+                        toast("No display after 20 seconds. Stopping "+Overlay.title(system));
+                        finish();
+                    }else main.postDelayed(this,1000);
+                }
+            },1000);
         }catch(Exception e){message(e.toString());}
     }
     void audio(){
@@ -164,7 +236,7 @@ public class Player extends Activity {
     void draw(){
         if(isDestroyed()||isFinishing())return;
         if(!guest.isAlive()){
-            message("MustardOS exited ("+guest.exitValue()+")   ·   Hold for controls");
+            message(Overlay.title(system)+" exited ("+guest.exitValue()+")   ·   Hold for controls");
             try(BufferedReader log=new BufferedReader(new FileReader(local("boot.log")))){
                 for(int i=0;i<12;i++){String line=log.readLine();if(line==null)break;android.util.Log.e("Card",line);}
             }catch(IOException ignored){}
@@ -192,8 +264,11 @@ public class Player extends Activity {
     void controls(){
         if(dialog||guest==null)return;
         dialog=true;pause();
-        AlertDialog menu=new AlertDialog.Builder(this).setTitle("chameleon-land   /   2612")
-            .setItems(new String[]{suspended?"Resume":"Suspend","Import ROM or trusted PortMaster ZIP","Exit instance","Pickles quicksave","Pickles quickload","Exit Pickles"},(d,i)->{
+        String toggle=pad.getVisibility()==0?"Hide controls":"Show controls";
+        String state=suspended?"Resume":"Suspend";
+        AlertDialog menu=new AlertDialog.Builder(this).setTitle("chameleon-land   /   "+Overlay.title(system))
+            .setItems(Overlay.supported(system)?new String[]{state,"Import ROM","Exit to workbench",toggle}:new String[]{state,"Import ROM or trusted PortMaster ZIP","Exit to workbench","Pickles quicksave","Pickles quickload","Exit Pickles",toggle},(d,i)->{
+                if(i==6||i==3&&Overlay.supported(system)){shelf.pref.edit().putBoolean(card+".pad",pad.getVisibility()!=0).apply();position();return;}
                 if(i==0)suspended=!suspended;
                 if(i==1)pick(2);
                 if(i==2)finish();
@@ -217,13 +292,13 @@ public class Player extends Activity {
         public void onReceive(Context c,Intent i){Player p=active.get();if(p!=null){p.suspended=true;p.pause();}}
     }
     PendingIntent launch(String action){
-        return PendingIntent.getActivity(this,0,new Intent(this,Player.class).setAction(action),PendingIntent.FLAG_IMMUTABLE);
+        return PendingIntent.getActivity(this,0,new Intent(this,Player.class).setAction(action).putExtra("card",card).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
     }
     void notice(){
         NotificationManager nm=getSystemService(NotificationManager.class);
         if(!nm.areNotificationsEnabled()||guest==null)return;
         Notification.Builder b=new Notification.Builder(this,"instance").setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle("MustardOS 2612  ·  "+(suspended?"Suspended":background||dialog?"Paused":"Running"))
+            .setContentTitle(Overlay.title(system)+"  ·  "+(suspended?"Suspended":background||dialog?"Paused":"Running"))
             .setContentText("Back = Function   •   Hold the screen for controls")
             .setContentIntent(launch("resume")).setOngoing(true).setOnlyAlertOnce(true);
         if(!suspended)b.addAction(0,"Suspend",PendingIntent.getBroadcast(this,0,new Intent(this,Pause.class),PendingIntent.FLAG_IMMUTABLE));
@@ -252,6 +327,7 @@ public class Player extends Activity {
         worker.shutdown();super.onDestroy();
     }
     void input(int id,boolean down){
+        if((id==8||id==0)&&shelf.pref.getBoolean(card+".swap",false))id=8-id;
         if(bus==null)return;
         if(suspended){if(down)controls();return;}
         int bit=1<<id;
