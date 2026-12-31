@@ -26,7 +26,7 @@ public class Player extends Activity {
     static final int AUDIO=4096+1920*1080*4;
     int held,axes,last;
     Shelf shelf;
-    String card;
+    String card,unit;
     File home,games;
     String system,media;
     TouchPad pad;
@@ -43,7 +43,8 @@ public class Player extends Activity {
         if(card==null)card=shelf.current();
         if(card.isEmpty()||shelf.model(card).isEmpty()){finish();return;}
         home=shelf.dir(card);
-        setRequestedOrientation(shelf.orientation(card));
+        unit=shelf.machine(card);
+        setRequestedOrientation(shelf.orientation(unit));
         system=shelf.model(card);
         media=Overlay.medium(system);
         String data=shelf.game(card);
@@ -58,23 +59,22 @@ public class Player extends Activity {
         pad=new TouchPad(this);screen.addView(pad,-1,-1);
         screen.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->position());
         panel.setOnTouchListener(this::touch);
-        shelf.display(this,screen,card);immersive();
+        shelf.display(this,screen,unit);immersive();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("instance","Session controls",NotificationManager.IMPORTANCE_LOW));
         if(local("root").isDirectory())worker.execute(this::boot);
         else finish();
     }
-    int setting(String key,int fallback){return shelf.pref.getInt(card+"."+key,fallback);}
     void position(){
-        boolean visible=shelf.pref.getBoolean(card+".pad",false);
+        boolean visible=shelf.pref.getBoolean(unit+".pad",false);
         pad.setVisibility(visible?View.VISIBLE:View.GONE);
         View parent=(View)panel.getParent();
         int w=parent.getWidth(),h=parent.getHeight();
         if(w>0&&h>0)pad.layoutButtons(w,h);
         int bottom=visible&&h>w?Math.min((int)(h*.49f),(int)(pad.r*14)):0;
         int x=0,y=0;
-        if(shelf.pref.contains(card+".screen")){
-            String[] size=shelf.pref.getString(card+".screen","640 × 480").split(" × ");
+        if(shelf.pref.contains(unit+".screen")){
+            String[] size=shelf.pref.getString(unit+".screen","640 × 480").split(" × ");
             float aspect=Float.parseFloat(size[0])/Float.parseFloat(size[1]);
             x=Math.max(0,(w-Math.round((h-bottom)*aspect))/2);
             y=Math.max(0,(h-bottom-Math.round(w/aspect))/2);
@@ -262,7 +262,7 @@ public class Player extends Activity {
         String state=suspended?"Resume":"Suspend";
         AlertDialog menu=new AlertDialog.Builder(this).setTitle("chameleon-land   /   "+Overlay.title(system))
             .setItems(Overlay.supported(system)?new String[]{state,"Import ROM","Exit to workbench",toggle}:new String[]{state,"Import ROM or trusted PortMaster ZIP","Exit to workbench","Pickles quicksave","Pickles quickload","Exit Pickles",toggle},(d,i)->{
-                if(i==6||i==3&&Overlay.supported(system)){shelf.pref.edit().putBoolean(card+".pad",pad.getVisibility()!=0).apply();position();return;}
+                if(i==6||i==3&&Overlay.supported(system)){shelf.pref.edit().putBoolean(unit+".pad",pad.getVisibility()!=0).apply();position();return;}
                 if(i==0)suspended=!suspended;
                 if(i==1)pick(2);
                 if(i==2)finish();
@@ -321,7 +321,7 @@ public class Player extends Activity {
         worker.shutdown();super.onDestroy();
     }
     void input(int id,boolean down){
-        if((id==8||id==0)&&shelf.pref.getBoolean(card+".swap",false))id=8-id;
+        if((id==8||id==0)&&shelf.pref.getBoolean(unit+".swap",false))id=8-id;
         if(bus==null)return;
         if(suspended){if(down)controls();return;}
         int bit=1<<id;

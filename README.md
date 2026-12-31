@@ -2,7 +2,13 @@
 
 Build a shelf of virtual handhelds on ARM64 Android. Flash an official muOS SD image, add a games card and run the firmware's own programs. Switch between muOS, MinUI, NextUI, spruceOS and ROCKNIX from the workbench.
 
-![Workbench with a blue horizontal handheld and two inserted cards](docs/workbench.png)
+| Set up a handheld | Pick a default games card | Play |
+|---|---|---|
+| ![Empty RG35XX-SP](docs/empty-sp.png) | ![RG35XX-H with SD2](docs/default-games.png) | ![Workbench with two inserted cards](docs/workbench.png) |
+
+Choose **Firmware → Choose a handheld** to start with an empty device. Pick a shell finish, display bounds and controls before flashing. **Insert system card** filters your shelf by hardware target. **Flash a system card** offers releases for the selected model. The full shelf is always available under **Cards**.
+
+Each preset remembers one device setup. Insert SD2 before flashing to give new cards a default library. A system card with its own SD2 choice keeps that choice. Inserting a compatible SD1 into a preset associates its display and controls with that handheld. Cards created without a preset can still use individual settings.
 
 | Firmware | Source to select | Tested on Pocket FIT Elite |
 |---|---|---|
@@ -37,7 +43,7 @@ This profile runs the image's ARM64 EmulationStation with its Mesa software rend
 
 ## Trying spruceOS
 
-1. With a Supernova card installed, open **Firmware → Choose a handheld → Miyoo Flip → spruceOS**. Download the full `spruceV4.7.0.7z` archive. Keep 4.1 GB free after downloading it.
+1. With a Supernova card installed, open **Firmware → Choose a handheld → Miyoo Flip → Flash a system card → spruceOS**. Download the full `spruceV4.7.0.7z` archive. Keep 4.1 GB free after downloading it.
 2. Choose the 7z file. The importer checks its SHA-256 and uses the installed Linux 7-Zip tool to extract the Flip runtime, PyUI, themes, scripts, RetroArch and a selection of emulator folders and ARM64 cores. Installation uses about 1.1 GB after removing the temporary copy.
 3. Insert your games card with **Games + saves**. Open **Games → GB** in PyUI. Android Back opens RetroArch's RGUI Quick Menu in Game Boy gameplay. Use **Save State** or **Load State**, or press B and choose **Quit RetroArch** to return to PyUI.
 
@@ -55,6 +61,7 @@ The adapter starts `spruce/scripts/principal.sh` with the Flip profile. Its own 
 
 - Select the handheld name to change its shell, finish, name, display bounds and orientation. The target image fixes the chipset and guest resolution. The display bounds fit the original picture inside a custom aspect ratio. A locked landscape handheld can show a narrow portrait layout.
 - Choose **Controls** to show a multi-touch pad, resize it, set opacity or swap A and B. Tap **⋯** for session actions. **F** sends Function.
+- Open **Controls → Arrange buttons**, drag any button, then tap empty space and select **Save and show controls**. Overlapping drops snap back. Portrait and landscape have independent positions. Reset the current orientation inside the editor or reset both from Controls. Button size is capped to keep customized layouts on screen and avoid overlaps.
 - Open **Cards** to flash a new system or create a reusable games card. SD1 holds a private system and library. Inserting SD2 redirects game imports. Eject it to see the original library again. Each system remembers its selection. PortMaster installations stay with muOS on SD1.
 - Choose **Games only** or **Games + saves** when inserting SD2. Only share saves between compatible cores. The muOS and MinUI-style trees use different save formats and locations. A shared game file does not convert states.
 - Choose **Cards → your games card → Add ROMs** to select multiple files. Existing filenames are skipped. Import routes GB, GBC, GBA, NES, SFC, SMC, MD, GEN and PlayStation CHD or PBP files to system folders. Only GB gameplay is verified. Supply any required BIOS separately. ZIP files selected inside muOS are treated as trusted PortMaster packages.
@@ -81,6 +88,8 @@ Android supplies the kernel. The loader checks the compressed image SHA-256, rea
 The card supplies muxfrontend, Pickles, RetroArch, the cores, PortMaster and launch scripts. The host skips the board audio-ready wait, invokes muOS's own assignment and controller setup scripts, selects the image's software-capable SDL2 build and configures RetroArch's SDL drivers. A guest-only preload and SDL2 dynamic API bridge pass pixels and input between Linux and Android. The host also routes supported stereo streams to AudioTrack. No firmware, game downloads, BIOS or keys are packaged.
 
 ## Tested scope
+
+The Retroid Pocket Nova retained separate [portrait](docs/arrange-portrait.png) and [landscape](docs/arrange-landscape.png) controls when rotating the workbench. Switching between Miyoo Flip and RG35XX-H preserved the moved buttons. The Retroid Pocket Duo opened the device picker and selected RG35XX-SP with injected D-pad key events. On Pocket FIT Elite a relocated A button opened the ROCKNIX game list.
 
 The [Flip](docs/my355.png) and [RGB30](docs/rgb30.png) versions of MinUI loaded a shared Gambatte slot in both directions, including the preview. A second games-card backup and restore verified that the slot, metadata and screenshot survived. The Flip uses SDL keyboard events. The RGB30 reads Linux input events from an app-local adapter. Its binaries declare a Rockchip RGA dependency without importing RGA functions. The adapter occupies that library slot and SDL performs the drawing. Both use a timed callback to deliver legacy SDL stereo samples. No Rockchip CPU or graphics chip is emulated.
 

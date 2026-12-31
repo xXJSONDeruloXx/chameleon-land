@@ -29,6 +29,31 @@ final class Shelf {
         return new File(cards,id);
     }
     String current(){return pref.getString("current","");}
+    String slotOwner(){String id=current();return id.isEmpty()?machine(id):id;}
+    String machine(String id){
+        return id.isEmpty()?pref.getString("emptyUnit",""):pref.getString(id+".unit",id);
+    }
+    static String hardware(String model){return model.split(" / ")[0];}
+    void selectUnit(String model){
+        String unit="unit:"+hardware(model);
+        pref.edit().putString("emptyUnit",unit).putString(unit+".model",model).remove("current").apply();
+    }
+    void selectSystem(SharedPreferences.Editor edit,String id,String target){
+        String unit=machine(current());
+        if(unit.startsWith("unit:")&&hardware(model(unit)).equals(hardware(target))){
+            edit.putString(id+".unit",unit);
+            if(!pref.contains(id+".sd")&&!game(unit).isEmpty()){
+                edit.putString(id+".sd",game(unit)).putBoolean(id+".saves",pref.getBoolean(unit+".saves",false));
+            }
+        }else unit=machine(id);
+        if(unit.startsWith("unit:"))edit.putString("emptyUnit",unit);
+        else edit.remove("emptyUnit");
+        edit.putString("current",id);
+    }
+    void insert(String id){
+        SharedPreferences.Editor edit=pref.edit();
+        selectSystem(edit,id,model(id));edit.apply();
+    }
     int orientation(String id){return new int[]{-1,1,0}[pref.getInt(id+".orientation",0)];}
     void display(android.app.Activity activity,android.view.View content,String id){
         android.widget.FrameLayout outer=new android.widget.FrameLayout(activity);
@@ -51,7 +76,7 @@ final class Shelf {
     void set(String key,String value){pref.edit().putString(key,value).apply();}
     void register(String id,String model,String name){
         SharedPreferences.Editor p=pref.edit().putString(id+".model",model).putString(id+".name",name);
-        if(!model.equals("data"))p.putString("current",id);
+        if(!model.equals("data"))selectSystem(p,id,model);
         p.commit();
     }
     ArrayList<String> list(boolean data){

@@ -56,20 +56,29 @@ final class Deck extends View {
     }
 }
 
-final class TouchPad extends View{
+class TouchPad extends View{
     final Player game;
+    final Shelf shelf;
+    final String card;
     final Paint paint=new Paint(3);
     final Map<Integer,PointF> buttons=new LinkedHashMap<>();
     float r;
     int mask;
     final String[] labels={"B","Y","−","+","▲","▼","◀","▶","A","X","L","R","L2","R2","F","⋯"};
-    TouchPad(Player c){super(c);game=c;setContentDescription("Touch controller");}
+    TouchPad(Player c){this(c,c.shelf,c.unit);}
+    TouchPad(Context c,Shelf shelf,String card){
+        super(c);game=c instanceof Player?(Player)c:null;
+        this.shelf=shelf;this.card=card;setContentDescription("Touch controller");
+    }
+    int setting(String key){return shelf.pref.getInt(card+"."+key,1);}
+    String layoutKey(int w,int h){return card+(h>w?".tall":".wide");}
+    String positions(int w,int h){return shelf.pref.getString(layoutKey(w,h),"");}
     void pos(int id,float x,float y){buttons.put(id,new PointF(x,y));}
     protected void onSizeChanged(int w,int h,int ow,int oh){layoutButtons(w,h);}
     void layoutButtons(int w,int h){
         buttons.clear();
         boolean tall=h>w;
-        float factor=new float[]{.78f,.9f,1f}[game.setting("size",1)];
+        float factor=new float[]{.78f,.9f,1f}[setting("size")];
         r=Math.min(w/15.5f,h/(tall?28:13f))*factor;
         float x=3.6f*r,y=h-(tall?7.2f:4.9f)*r,a=2.05f*r;
         pos(4,x,y-a);pos(5,x,y+a);pos(6,x-a,y);pos(7,x+a,y);
@@ -77,9 +86,32 @@ final class TouchPad extends View{
         float sy=tall?y-5*r:r*1.4f;
         pos(10,1.6f*r,sy);pos(12,4*r,sy);pos(11,w-1.6f*r,sy);pos(13,w-4*r,sy);
         for(int i=0;i<4;i++)pos(new int[]{2,14,15,3}[i],w/2f+(i-1.5f)*2.25f*r,h-1.25f*r);
+        String[] coords=positions(w,h).split(",");
+        if(coords.length==32){
+            for(int i=0;i<16;i++){
+                float px=Float.parseFloat(coords[i*2])*w;
+                float py=Float.parseFloat(coords[i*2+1])*h;
+                r=Math.min(r,Math.min(Math.min(px,w-px),Math.min(py,h-py)));
+                pos(i,px,py);
+            }
+            for(int i=0;i<16;i++){
+                PointF p=buttons.get(i);
+                for(int j=0;j<i;j++){
+                    PointF q=buttons.get(j);
+                    r=Math.min(r,(float)Math.hypot(p.x-q.x,p.y-q.y)/2);
+                }
+            }
+        }
+    }
+    boolean fits(int id,float x,float y){
+        for(Map.Entry<Integer,PointF> e:buttons.entrySet()){
+            PointF t=e.getValue();
+            if(e.getKey()!=id&&Math.hypot(t.x-x,t.y-y)<1.98*r)return false;
+        }
+        return true;
     }
     protected void onDraw(Canvas c){
-        int alpha=new int[]{90,155,230}[game.setting("alpha",1)];
+        int alpha=new int[]{90,155,230}[setting("alpha")];
         paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(r*.8f);
         for(Map.Entry<Integer,PointF> entry:buttons.entrySet()){
             int id=entry.getKey();PointF t=entry.getValue();
