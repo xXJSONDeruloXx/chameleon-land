@@ -23,6 +23,27 @@ final class Shelf {
             File first=dir("first");first.mkdirs();
             if(old.renameTo(new File(first,"root")))register("first","RG35XX-H","Supernova");
         }
+        if(!pref.getBoolean("deviceShelf",false))upgradeDevices();
+    }
+    void upgradeDevices(){
+        SharedPreferences.Editor edit=pref.edit();
+        for(String id:list(false)){
+            String unit=machine(id);
+            if(!unit.equals(id)){
+                if(id.equals(current()))edit.putString(unit+".inserted",id);
+                continue;
+            }
+            unit="unit:"+id;
+            edit.putString(unit+".model",model(id)).putString(unit+".inserted",id).putString(id+".unit",unit);
+            if(current().equals(id))edit.putString("emptyUnit",unit);
+            for(String key:new String[]{".device",".screen",".tall",".wide",".sd"})
+                if(pref.contains(id+key))edit.putString(unit+key,pref.getString(id+key,""));
+            for(String key:new String[]{".form",".color",".orientation",".size",".alpha"})
+                if(pref.contains(id+key))edit.putInt(unit+key,pref.getInt(id+key,0));
+            for(String key:new String[]{".pad",".swap",".saves"})
+                if(pref.contains(id+key))edit.putBoolean(unit+key,pref.getBoolean(id+key,false));
+        }
+        edit.putBoolean("deviceShelf",true).apply();
     }
     File dir(String id){
         if(!id.matches("first|[0-9a-f-]{36}"))throw new IllegalArgumentException("Invalid card");
@@ -34,9 +55,44 @@ final class Shelf {
         return id.isEmpty()?pref.getString("emptyUnit",""):pref.getString(id+".unit",id);
     }
     static String hardware(String model){return model.split(" / ")[0];}
+    String label(String unit){return pref.getString(unit+".device",hardware(model(unit)));}
+    ArrayList<String> units(){
+        ArrayList<String> items=new ArrayList<>();
+        for(String key:pref.getAll().keySet())if(key.startsWith("unit:")&&key.endsWith(".model"))
+            items.add(key.substring(0,key.length()-6));
+        items.sort(Comparator.comparing(this::label,String.CASE_INSENSITIVE_ORDER));
+        return items;
+    }
+    String inserted(String unit){
+        String id=pref.getString(unit+".inserted","");
+        if(id.isEmpty()&&unit.equals(machine(current())))id=current();
+        return !id.isEmpty()&&unit.equals(machine(id))&&hardware(model(id)).equals(hardware(model(unit)))&&dir(id).isDirectory()?id:"";
+    }
+    void openUnit(String unit){
+        pref.edit().putString("emptyUnit",unit).putString("current",inserted(unit)).apply();
+    }
+    void customUnit(String model,String name){
+        String unit="unit:"+UUID.randomUUID();
+        pref.edit().putString(unit+".model",model).putString(unit+".device",name).apply();
+        openUnit(unit);
+    }
+    void forgetUnit(String unit){
+        if(!unit.startsWith("unit:"))return;
+        SharedPreferences.Editor edit=pref.edit();
+        if(unit.equals(machine(current())))edit.remove("current").remove("emptyUnit");
+        for(Map.Entry<String,?> item:pref.getAll().entrySet())
+            if(item.getKey().startsWith(unit+".")||unit.equals(item.getValue())&&item.getKey().endsWith(".unit"))edit.remove(item.getKey());
+        edit.apply();
+    }
+    void eject(String id){
+        SharedPreferences.Editor edit=pref.edit().remove(machine(id)+".inserted");
+        if(id.equals(current()))edit.remove("current");
+        edit.apply();
+    }
     void selectUnit(String model){
         String unit="unit:"+hardware(model);
-        pref.edit().putString("emptyUnit",unit).putString(unit+".model",model).remove("current").apply();
+        pref.edit().putString(unit+".model",model).apply();
+        openUnit(unit);
     }
     void selectSystem(SharedPreferences.Editor edit,String id,String target){
         String unit=machine(current());
@@ -45,8 +101,18 @@ final class Shelf {
             if(!pref.contains(id+".sd")&&!game(unit).isEmpty()){
                 edit.putString(id+".sd",game(unit)).putBoolean(id+".saves",pref.getBoolean(unit+".saves",false));
             }
-        }else unit=machine(id);
-        if(unit.startsWith("unit:"))edit.putString("emptyUnit",unit);
+        }else{
+            unit=machine(id);
+            if(unit.equals(id)&&model(id).isEmpty()){
+                unit="unit:"+hardware(target);
+                if(model(unit).isEmpty())edit.putString(unit+".model",target);
+                edit.putString(id+".unit",unit);
+                if(!game(unit).isEmpty())edit.putString(id+".sd",game(unit)).putBoolean(id+".saves",pref.getBoolean(unit+".saves",false));
+            }
+        }
+        String prior=machine(id);
+        if(!prior.equals(unit)&&id.equals(pref.getString(prior+".inserted","")))edit.remove(prior+".inserted");
+        if(unit.startsWith("unit:"))edit.putString("emptyUnit",unit).putString(unit+".inserted",id);
         else edit.remove("emptyUnit");
         edit.putString("current",id);
     }
@@ -99,7 +165,7 @@ final class Shelf {
         Card.cleanup(dir(id));
         SharedPreferences.Editor edit=pref.edit();
         for(String key:pref.getAll().keySet()){
-            if(key.startsWith(id+".")||((key.endsWith(".sd")||key.equals("current"))&&id.equals(pref.getString(key,""))))edit.remove(key);
+            if(key.startsWith(id+".")||((key.endsWith(".sd")||key.endsWith(".inserted")||key.equals("current"))&&id.equals(pref.getString(key,""))))edit.remove(key);
         }
         edit.apply();
     }

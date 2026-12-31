@@ -122,12 +122,15 @@ public class Bench extends Activity {
         left.setBackground(bg(0xffdae0d7,EDGE));left.setPadding(dp(12),dp(9),dp(12),dp(12));
         String device=shelf.pref.getString(unit+".device",Shelf.hardware(model));
         TextView title=text(blank?"Choose a handheld   ▾":device+"   ▾",19,INK,true);
-        action(title,0xffdae0d7,()->{if(blank)devices();else device(unit);});
+        action(title,0xffdae0d7,this::devices);
         left.addView(title,-1,-2);
         Deck art=new Deck(this,model,empty?null:shelf.name(id));
         if(!blank){
             art.form=shelf.pref.getInt(unit+".form",0);
             art.color=shelf.pref.getInt(unit+".color",0);
+            art.bounds=shelf.pref.getString(unit+".screen",Deck.resolution(model));
+            art.setFocusable(true);
+            art.setContentDescription("Edit "+device);
             art.setOnClickListener(v->device(unit));
         }
         else art.setOnClickListener(v->devices());
@@ -151,7 +154,7 @@ public class Bench extends Activity {
         }else{
             entry(right,shelf.name(id),"SD1   /   System   ·   "+Overlay.title(model),RED,()->manage(id));
             String data=shelf.game(id);
-            entry(right,data.isEmpty()?"Insert games card":shelf.name(data),data.isEmpty()?"SD2   /   Optional   ·   Using SD1 for games":"SD2   /   Shared library",MINT,()->chooseData(id));
+            entry(right,data.isEmpty()?"Insert games card":shelf.name(data),data.isEmpty()?"SD2   /   Optional   ·   Using SD1 for games":"SD2   /   "+(shelf.pref.getBoolean(id+".saves",false)?"Games + saves":"Games only"),MINT,()->chooseData(id));
         }
         LinearLayout extra=row(true);
         put(extra,button(empty?"Switch device":"Swap system",0xffffffff,()->{if(empty)devices();else if(unit.startsWith("unit:"))compatible(model);else go(1);}),0,-2,1,3);
@@ -164,16 +167,35 @@ public class Bench extends Activity {
         ArrayList<String> ids=shelf.list(false);
         ids.removeIf(id->!Shelf.hardware(shelf.model(id)).equals(Shelf.hardware(model)));
         List<String> names=new ArrayList<>();
-        for(String id:ids)names.add(shelf.name(id)+"   ·   "+Overlay.title(shelf.model(id)));
+        for(String id:ids){
+            String owner=shelf.machine(id);
+            names.add(shelf.name(id)+(id.equals(shelf.inserted(owner))?"   ·   In "+shelf.label(owner):"   ·   "+Overlay.title(shelf.model(id))));
+        }
         names.add("Flash a new system card");
         menu(Shelf.hardware(model)+"   /   SD1",names,i->{
             if(i==ids.size())firmwareFor(model);
-            else{shelf.insert(ids.get(i));go(0);}
+            else insert(ids.get(i));
         });
+    }
+    void insert(String id){
+        String from=shelf.machine(id),to=shelf.machine(shelf.current());
+        if(to.startsWith("unit:")&&!to.equals(from)&&id.equals(shelf.inserted(from))&&Shelf.hardware(shelf.model(to)).equals(Shelf.hardware(shelf.model(id)))){
+            new AlertDialog.Builder(this).setTitle("Move "+shelf.name(id)+"?")
+                .setMessage("SD1 in "+shelf.label(from)+" will be empty. Any card replaced in "+shelf.label(to)+" stays on the shelf.")
+                .setPositiveButton("Move card",(d,w)->{shelf.insert(id);go(0);}).setNegativeButton("Cancel",null).show();
+        }else{shelf.insert(id);go(0);}
     }
     void device(String id){
         String model=shelf.model(id);
-        menu("Device   /   "+model,Arrays.asList("Name this handheld","Shell shape","Shell finish","Display bounds","Orientation","Use image defaults","Choose another handheld"),i->{
+        List<String> options=new ArrayList<>(Arrays.asList("Name this handheld","Shell shape","Shell finish","Display bounds","Orientation","Use image defaults","Choose another handheld","Build another like this"));
+        if(id.startsWith("unit:"))options.add("Remove handheld");
+        menu("Device   /   "+Shelf.hardware(model),options,i->{
+            if(i==8){
+                new AlertDialog.Builder(this).setTitle("Remove "+shelf.label(id)+"?")
+                    .setMessage("This clears the handheld’s settings and controls. All system cards, games and saves stay on the shelf.")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Remove handheld",(d,w)->{shelf.forgetUnit(id);go(0);}).show();return;
+            }
+            if(i==7){custom(model);return;}
             if(i==6){devices();return;}
             if(i==0){ask("Handheld name",shelf.pref.getString(id+".device",model.split(" / ")[0]),v->{shelf.set(id+".device",v);showPage();});return;}
             if(i==5){
@@ -209,8 +231,10 @@ public class Bench extends Activity {
             ArrayList<String> ids=shelf.list(data);
             if(ids.isEmpty())body.addView(text(data?"A games card can move between systems.":"Flash a firmware image to get started.",14,INK,false));
             for(String id:ids){
-                boolean inserted=id.equals(shelf.current())||id.equals(shelf.game(shelf.slotOwner()));
-                entry(body,shelf.name(id),(inserted?"Inserted   ·   ":"")+(data?"Shared data":shelf.model(id)+"   ·   "+Overlay.title(shelf.model(id))),data?MINT:RED,()->manage(id));
+                String owner=shelf.machine(id);
+                boolean active=id.equals(shelf.current())||id.equals(shelf.game(shelf.slotOwner()));
+                String location=active?"Inserted   ·   ":!data&&id.equals(shelf.inserted(owner))?"In "+shelf.label(owner)+"   ·   ":"";
+                entry(body,shelf.name(id),location+(data?"Shared data":Shelf.hardware(shelf.model(id))+"   ·   "+Overlay.title(shelf.model(id))),data?MINT:RED,()->manage(id));
             }
         }
         put(body,button("Restore games and saves from ZIP",0xffffffff,()->pick(3)), -1,-2,0,4);
@@ -265,12 +289,12 @@ public class Bench extends Activity {
                 switch(n){
                 case 0:
                     if(data){if(shelf.slotOwner().isEmpty())toast("Choose a handheld first");else attach(shelf.slotOwner(),id);}
-                    else{shelf.insert(id);go(0);}break;
+                    else insert(id);break;
                 case 1:ask("Rename card",shelf.name(id),name->{shelf.set(id+".name",name);showPage();});break;
                 case 2:backup(id);break;
                 case 3:
                     if(data&&id.equals(shelf.game(shelf.slotOwner())))mount(shelf.slotOwner(),"",false);
-                    else if(id.equals(shelf.current())){shelf.set("current","");showPage();}
+                    else if(!data&&id.equals(shelf.inserted(shelf.machine(id)))){shelf.eject(id);showPage();}
                     else toast("Already ejected");break;
                 case 4:new AlertDialog.Builder(this).setTitle("Delete "+shelf.name(id)+"?").setMessage("This permanently removes this virtual card and everything on it. Other cards and the original download stay intact. Backups include card data, not the system image.")
                     .setPositiveButton("Back up first",(d,w)->backup(id)).setNeutralButton("Delete card",(d,w)->task("Removing card",()->shelf.delete(id))).setNegativeButton("Cancel",null).show();
@@ -321,10 +345,44 @@ public class Bench extends Activity {
             flashZip(Overlay.NEXT);
         });
     }
+    void custom(String model){
+        ask("Name your "+Shelf.hardware(model)+" build",Shelf.hardware(model)+" Custom",name->{
+            shelf.customUnit(model,name);go(0);device(shelf.machine(""));
+        });
+    }
     void devices(){
+        List<String> units=shelf.units();
         ScrollView scroll=new ScrollView(this);
         LinearLayout list=row(false);scroll.addView(list);
-        AlertDialog picker=new AlertDialog.Builder(this).setTitle("Choose a handheld").setView(scroll).setNegativeButton("Cancel",null).create();
+        AlertDialog picker=new AlertDialog.Builder(this).setTitle("My handhelds").setView(scroll).setNegativeButton("Close",null).create();
+        LinearLayout buttons=row(true);
+        put(buttons,button("All models",MINT,()->{picker.dismiss();catalogue(false);}),0,-2,1,3);
+        put(buttons,button("Custom build",RED,()->{picker.dismiss();catalogue(true);}),0,-2,1,3);
+        list.addView(buttons);
+        if(units.isEmpty())list.addView(text("Start with a preset or pick a base board for your own build. Your handhelds will appear here.",14,PAPER,false));
+        for(String unit:units){
+            String model=shelf.model(unit),card=shelf.inserted(unit);
+            LinearLayout item=row(true);
+            Deck art=new Deck(this,card.isEmpty()?model:shelf.model(card),card.isEmpty()?null:shelf.name(card));
+            art.form=shelf.pref.getInt(unit+".form",0);
+            art.color=shelf.pref.getInt(unit+".color",0);
+            art.bounds=shelf.pref.getString(unit+".screen",Deck.resolution(model));
+            put(item,art,dp(104),dp(82),0,5);
+            LinearLayout info=row(false);
+            info.addView(text(shelf.label(unit),16,INK,true));
+            info.addView(text(Overlay.chip(model)+"   /   "+art.bounds,12,INK,false));
+            info.addView(text(card.isEmpty()?"Empty SD1":shelf.name(card),13,INK,true));
+            put(item,info,0,-2,1,2);
+            action(item,unit.equals(shelf.machine(shelf.current()))?MINT:PAPER,()->{picker.dismiss();shelf.openUnit(unit);go(0);});
+            put(list,item,-1,-2,0,3);
+        }
+        picker.show();
+    }
+    void catalogue(boolean build){
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout list=row(false);scroll.addView(list);
+        AlertDialog picker=new AlertDialog.Builder(this).setTitle(build?"Choose a base board":"Choose a handheld").setView(scroll).setNegativeButton("Cancel",null).create();
+        if(build)list.addView(text("The board determines which firmware fits. Customize the shell, display and controls separately.",14,PAPER,false));
         List<String> targets=new ArrayList<>(Arrays.asList("RG35XX-H","RG35XX-SP",Overlay.FLIP,Overlay.RGB,Overlay.MINI,Overlay.ROCK,Overlay.A30,Overlay.ALLIUM));
         for(String name:shelf.hashes.keySet())if(!targets.contains(name))targets.add(name);
         for(String name:targets){
@@ -338,7 +396,7 @@ public class Bench extends Activity {
             put(item,label,0,-2,1,2);
             action(item,PAPER,()->{
                 picker.dismiss();
-                shelf.selectUnit(name);go(0);
+                if(build)custom(name);else{shelf.selectUnit(name);go(0);}
             });
             put(list,item,-1,-2,0,3);
         }
@@ -358,6 +416,21 @@ public class Bench extends Activity {
             boolean next=name.equals(Overlay.NEXT);
             if(Overlay.needs32(name)&&!Overlay.arm32()){
                 new AlertDialog.Builder(this).setTitle(name).setMessage("This Android device does not advertise native ARM32 support. The selected firmware requires it.").setPositiveButton("Close",null).show();return;
+            }
+            if(base()==null){
+                new AlertDialog.Builder(this).setTitle("Prepare Linux libraries").setMessage("Flash a Supernova card first. Its tools and libraries are needed to install "+Overlay.title(name)+". Your current cards will stay on the shelf.")
+                    .setPositiveButton("Choose muOS image",(d,i)->flashMu()).setNegativeButton("Cancel",null).show();return;
+            }
+            if(Overlay.KNULLI.equals(name)||Overlay.needs32(name)){
+                boolean want32=Overlay.needs32(name),ready=false;
+                for(String id:shelf.list(false)){
+                    String system=shelf.model(id);
+                    if(want32?(Overlay.ROCK.equals(system)||Overlay.needs32(system))&&Shelf.regular(new File(shelf.dir(id),"root/usr/lib32/ld-linux-armhf.so.3")):Overlay.ROCK.equals(system)){ready=true;break;}
+                }
+                if(!ready){
+                    new AlertDialog.Builder(this).setTitle("Prepare ROCKNIX").setMessage(Overlay.title(name)+" needs "+(want32?"32-bit libraries from a ROCKNIX card flashed with version 0.7.0 or later.":"software graphics libraries from ROCKNIX.")+" Flash ROCKNIX first, then return to this image.")
+                        .setPositiveButton("Flash ROCKNIX",(d,i)->flashZip(Overlay.ROCK)).setNegativeButton("Cancel",null).show();return;
+                }
             }
             if(name.equals(Overlay.ALLIUM)&&base()!=null){
                 new AlertDialog.Builder(this).setTitle("Allium   /   Miyoo Mini")
@@ -379,10 +452,6 @@ public class Bench extends Activity {
                 new AlertDialog.Builder(this).setTitle("spruceOS   /   Miyoo Flip")
                     .setMessage("Use spruceV4.7.0.7z. Install the ARM64 PyUI runtime and selected cores using your Supernova card’s Linux libraries. Allow 4.1 GB free after downloading.")
                     .setPositiveButton("Choose 7z",(d,j)->pick(1)).setNeutralButton("Download",(d,j)->url("https://github.com/spruceUI/spruceOS/releases/download/v4.7.0/spruceV4.7.0.7z")).show();return;
-            }
-            if(base()==null){
-                new AlertDialog.Builder(this).setTitle("Prepare Linux libraries").setMessage("Install one muOS Supernova card first. Then return here to install "+Overlay.title(name)+" for "+name.split(" / ")[0]+".")
-                    .setPositiveButton("Choose muOS image",(d,i)->flashMu()).setNegativeButton("Cancel",null).show();return;
             }
             String file=next?"NextUI-20261013-0-base.zip":"MinUI-20251127-1-base.zip";
             String source=next?"LoveRetro/NextUI/releases/download/v6.15.0/":"shauninman/MinUI/releases/download/v20251127-1/";

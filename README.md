@@ -2,13 +2,15 @@
 
 Build a shelf of virtual handhelds on ARM64 Android. Flash an official muOS SD image, add a games card and run the firmware's own programs. Switch between muOS, MinUI, NextUI, spruceOS, ROCKNIX, KNULLI and Allium from the workbench.
 
-| Set up a handheld | Pick a default games card | Play |
+| Switch handhelds | Pick a default games card | Play |
 |---|---|---|
-| ![Empty RG35XX-SP](docs/empty-sp.png) | ![RG35XX-H with SD2](docs/default-games.png) | ![Workbench with two inserted cards](docs/workbench.png) |
+| ![My handhelds](docs/my-handhelds.png) | ![RG35XX-H with SD2](docs/default-games.png) | ![Custom Berry handheld with two inserted cards](docs/berry.png) |
 
-Choose **Firmware → Choose a handheld** to start with an empty device. Pick a shell finish, display bounds and controls before flashing. **Insert system card** filters your shelf by hardware target. **Flash a system card** offers releases for the selected model. The full shelf is always available under **Cards**.
+Choose **Firmware → Choose a handheld → All models** to start with a preset. **Custom build** lets you make several handhelds with the same board. Name each one, choose a shell and finish, then set the display bounds and controls. The chip and compatible firmware come from the selected board. Display bounds change the workbench preview and the guest viewport. They do not change the resolution the image renders internally.
 
-Each preset remembers one device setup. Insert SD2 before flashing to give new cards a default library. A system card with its own SD2 choice keeps that choice. Inserting a compatible SD1 into a preset associates its display and controls with that handheld. Cards created without a preset can still use individual settings.
+Tap the handheld name to switch builds. Tap its picture to edit it. Each build remembers the last SD1 you inserted, including across app restarts. **Swap system** filters by compatible hardware. If another handheld has the card, confirm the move to eject it there. You can also flash a new system from that menu. Removing a handheld clears its settings and leaves its cards under **Cards**.
+
+Insert SD2 before flashing to give new cards a default library. A system card with its own SD2 choice keeps that choice. When upgrading from earlier previews, standalone system cards get their own handheld with their previous control and display settings.
 
 | Firmware | Source to select | Tested on Pocket FIT Elite unless marked Nova |
 |---|---|---|
