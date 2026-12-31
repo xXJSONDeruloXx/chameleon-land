@@ -2,11 +2,15 @@
 
 Build a shelf of virtual handhelds on ARM64 Android. Flash an official muOS SD image, add a games card and run the firmware's own programs. Switch between system cards from the workbench. Android provides the kernel. The app runs selected ARM programs natively and adapts the hardware interfaces they use.
 
-| Switch handhelds | Pick a default games card | Play |
-|---|---|---|
-| ![My handhelds](docs/my-handhelds.png) | ![RG35XX-H with SD2](docs/default-games.png) | ![Custom Berry handheld with two inserted cards](docs/berry.png) |
+| Workbench | Model picker |
+|---|---|
+| ![RG35XX-H with Batocera and SD2](docs/photo-handheld.png) | ![Anbernic and Miyoo presets](docs/photo-catalogue.png) |
 
-Choose **Firmware → Choose a handheld → All models** to start with a preset. **Custom build** lets you make several handhelds with the same board. Name each one, choose a shell and finish, then set the display bounds and controls. The chip and compatible firmware come from the selected board. Display bounds change the workbench preview and the guest viewport. They do not change the resolution the image renders internally.
+Start with **Choose a model** or open **Firmware → Choose a handheld → All models**. Anbernic and Miyoo appear first. **Custom build** lets you make several handhelds with the same board. Name each one, choose a shell and finish, then set the display bounds and controls. The chip and compatible firmware come from the selected board. Display bounds change the guest viewport and custom shell preview. They do not change the resolution the image renders internally.
+
+On taller screens, select a handheld or system card directly from the workbench. Green marks the active device and cards. Compare the [phone layout](docs/photo-phone.png) and [tablet layout](docs/photo-tablet.png). Compact handhelds keep the original tabs.
+
+The workbench downloads model photos over HTTPS from [Retrosizer](https://retrosizer.com/) and [Retro Catalog](https://retrocatalog.com/) and caches them locally. The photo hosts receive requests for public model images. These requests include no custom names, ROM paths or card data. The RG35XX 2024 uses the RG35XX family photo. A card icon stands in for generic RK3566 hardware or an unavailable photo. The finish colors the backdrop for photos and the shell for custom shapes. Photos remain the property of their respective owners.
 
 Tap the handheld name to switch builds. Tap its picture to edit it. Each build remembers the last SD1 you inserted, including across app restarts. **Swap system** filters by compatible hardware. If another handheld has the card, confirm the move to eject it there. You can also flash a new system from that menu. Removing a handheld clears its settings and leaves its cards under **Cards**.
 
@@ -157,7 +161,9 @@ On a Pocket FIT Elite running Android 16, the image picker completed installatio
 
 The standalone importer was compared against a separate debugfs extraction. Of 21,919 regular files, only the planned audio_ready setting changed at import. Runtime configuration and saves change on boot.
 
-The same SD2 carried Spark Garden and a Pickles quicksave from the SP to the H. A ZIP round trip preserved the complete games card's sorted SHA-256 manifest. Deleting the restored copy left the original manifest unchanged. MinUI and NextUI opened the shared ROM in their own Minarch with Gambatte. Directional input, the native menu and Quit worked. The portrait fallback and touch buttons were exercised on a landscape handheld. A rotating phone and a tablet remain untested.
+The same SD2 carried Spark Garden and a Pickles quicksave from the SP to the H. A ZIP round trip preserved the complete games card's sorted SHA-256 manifest. Deleting the restored copy left the original manifest unchanged. MinUI and NextUI opened the shared ROM in their own Minarch with Gambatte. Directional input, the native menu and Quit worked. The portrait fallback and touch buttons were exercised on a landscape handheld.
+
+On the Nova, all 15 cached photos matched separate downloads by SHA-256. The 0.11.0 release ran on Android virtual displays at 1080 × 2340, 1600 × 2560 and 2560 × 1600. Selecting the Miyoo Mini from the tablet shelf restored its Onion and games cards. The game then launched on the physical handheld. Physical phone and tablet testing remains open.
 
 NextUI uses software SDL with simplified blending. The H700 adapter displays Minarch's uploaded RGBA frames directly, bypassing shader passes. Shader effects, overlays, hardware mixer controls and native GLES rendering are unavailable. This path was tested with the Game Boy core only. The ARM64 restriction applies to the handheld software. ROMs still use the firmware's emulators.
 

@@ -8,6 +8,11 @@ import java.util.*;
 final class Deck extends View {
     final Paint p=new Paint(3);
     final String model,label;
+    Bitmap photo;
+    @Override protected void onAttachedToWindow(){
+        super.onAttachedToWindow();
+        if(form==0&&photo==null)HardwarePhotos.load(this);
+    }
     int form,color;
     String bounds;
     Deck(Context c,String model,String label){super(c);this.model=model;this.label=label;}
@@ -22,6 +27,21 @@ final class Deck extends View {
         p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextAlign(Paint.Align.CENTER);p.setTextSize(size);p.setColor(color);c.drawText(t,x,y,p);
     }
     protected void onDraw(Canvas c){
+        if(form==0&&photo!=null){
+            float scale=Math.min((getWidth()-4f)/photo.getWidth(),(getHeight()-4f)/photo.getHeight());
+            if(scale<=0)return;
+            float x=(getWidth()-photo.getWidth()*scale)/2,y=(getHeight()-photo.getHeight()*scale)/2;
+            p.setFilterBitmap(true);
+            c.drawBitmap(photo,null,new RectF(x,y,getWidth()-x,getHeight()-y),p);
+            return;
+        }
+        if(form==0){
+            float scale=Math.min(getWidth()/44f,getHeight()/53f)*.65f;
+            c.translate((getWidth()-44*scale)/2,(getHeight()-53*scale)/2);
+            c.scale(scale,scale);
+            Bench.Chip.drawCard(c,p,Bench.RED);
+            return;
+        }
         boolean flip=model.endsWith("SP")||model.equals(Overlay.FLIP)||model.equals(Overlay.SPRUCE),vertical=model.endsWith("V")||model.endsWith("PLUS")||model.endsWith("2024");
         if(Overlay.mini(model))vertical=true;
         if(form!=0){flip=form==3;vertical=form==2;}

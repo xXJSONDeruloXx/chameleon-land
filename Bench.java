@@ -69,7 +69,9 @@ public class Bench extends Activity {
         Chip(Context c,int tint){super(c);this.tint=tint;}
         protected void onDraw(Canvas c){
             c.scale(getWidth()/44f,getHeight()/53f);
-            Paint p=new Paint(3);
+            drawCard(c,new Paint(3),tint);
+        }
+        static void drawCard(Canvas c,Paint p,int tint){
             Path s=new Path();s.moveTo(3,1);s.lineTo(31,1);s.lineTo(41,11);s.lineTo(41,50);s.lineTo(3,50);s.close();
             p.setColor(INK);c.drawPath(s,p);p.setColor(tint);c.drawRoundRect(5,17,39,47,3,3,p);
             p.setColor(0xffd5b871);for(int i=0;i<6;i++)c.drawRect(7+4*i,4,10+4*i,12,p);
@@ -133,12 +135,18 @@ public class Bench extends Activity {
     String gb(long bytes){return String.format(Locale.ROOT,bytes>=1000000000?"%.1f GB":"%.1f MB",bytes/(bytes>=1000000000?1e9:1e6));}
     void bench(){
         String id=shelf.current(),unit=shelf.machine(id);boolean empty=id.isEmpty(),blank=unit.isEmpty();
+        Configuration size=getResources().getConfiguration();
+        boolean roomy=size.screenHeightDp>=600;
+        boolean tablet=roomy&&size.screenWidthDp>=720&&landscape;
         String model=blank?"RG35XX-H":shelf.model(empty?unit:id);
         LinearLayout main=row(landscape),left=row(false),right=row(false);
-        left.setBackground(bg(0xffdae0d7,EDGE));left.setPadding(dp(12),dp(9),dp(12),dp(12));
-        String device=shelf.pref.getString(unit+".device",Shelf.hardware(model));
+        int surface=0xffdae0d7;
+        if(!blank&&shelf.pref.getInt(unit+".form",0)==0)
+            surface=new int[]{surface,0xfff0d9e1,0xffcce4ef,0xffeedebd}[shelf.pref.getInt(unit+".color",0)];
+        left.setBackground(bg(surface,EDGE));left.setPadding(dp(12),dp(9),dp(12),dp(12));
+        String device=shelf.pref.getString(unit+".device",retail(model));
         TextView title=text(blank?"Choose a handheld   ▾":device+"   ▾",19,INK,true);
-        action(title,0xffdae0d7,this::devices);
+        action(title,surface,this::devices);
         left.addView(title,-1,-2);
         Deck art=new Deck(this,model,empty?null:shelf.name(id));
         if(!blank){
@@ -149,18 +157,23 @@ public class Bench extends Activity {
             art.setContentDescription("Edit "+device);
             art.setOnClickListener(v->device(unit));
         }
-        else art.setOnClickListener(v->devices());
-        put(left,art,-1,dp(landscape?155:148),0,2);
-        put(left,button(empty?"Flash a system card":"▶    Power on",empty?RED:MINT,()->{
-            if(blank)flash();else if(empty)firmwareFor(model);else power(id);
+        else art.setOnClickListener(v->catalogue(false));
+        put(left,art,-1,dp(tablet?236:roomy?184:landscape?155:148),0,2);
+        put(left,button(blank?"Choose a model":empty?"Flash a system card":"▶    Power on",empty?RED:MINT,()->{
+            if(blank)catalogue(false);else if(empty)firmwareFor(model);else power(id);
         }),-1,-2,0,1);
         if(landscape){put(main,left,0,-2,1,3);put(main,right,0,-2,1,3);}
         else{put(main,left,-1,-2,0,3);put(main,right,-1,-2,0,3);}
         body.addView(main,-1,-2);
+        if(tablet){
+            TextView title2=text(blank?"Get started":"Card slots",21,INK,true);
+            put(right,title2,-1,-2,0,4);
+        }
         if(blank){
             entry(right,"Set up a handheld","Choose a model, screen and controls.",0,this::devices);
             entry(right,"System cards","Insert a card from your shelf.",RED,()->go(1));
             entry(right,"Games card","Make a reusable card for games and saves.",MINT,()->go(1));
+            if(roomy)racks(unit,true);
             return;
         }
         if(empty){
@@ -178,6 +191,87 @@ public class Bench extends Activity {
         right.addView(extra,-1,-2);
         TextView hardware=text(Overlay.chip(model)+"   /   "+shelf.pref.getString(unit+".screen",Deck.resolution(model))+"   /   Edit device",13,0xff50645f,true);
         action(hardware,PAPER,()->device(unit));right.addView(hardware,-1,-2);
+        if(roomy)racks(unit,false);
+    }
+    void section(String title,String link,Runnable fn){
+        LinearLayout header=row(true);
+        put(header,text(title,18,INK,true),0,-2,1,0);
+        put(header,button(link,MINT,fn),-2,-2,0,2);
+        put(body,header,-1,-2,0,5);
+    }
+    void grid(List<View> tiles,int width){
+        if(tiles.isEmpty())return;
+        int columns=Math.max(1,Math.min(6,(getResources().getConfiguration().screenWidthDp-24)/width));
+        if(!landscape)columns=Math.min(columns,2);
+        LinearLayout line=null;
+        for(int i=0;i<tiles.size();i++){
+            if(i%columns==0){line=row(true);line.setBaselineAligned(false);body.addView(line,-1,-2);}
+            put(line,tiles.get(i),0,-2,1,4);
+        }
+        for(int i=tiles.size();i%columns!=0;i++)put(line,new Space(this),0,1,1,4);
+    }
+    static String retail(String model){
+        String name=Shelf.hardware(model);
+        if(name.equals("RG34XX-H")||name.equals("RG28XX-H"))name=name.substring(0,6);
+        if(name.equals("RGCUBEXX"))name="RG CubeXX";
+        return name.startsWith("RG")?"Anbernic "+name.replace('-',' '):name;
+    }
+    void racks(String current,boolean blank){
+        List<View> tiles=new ArrayList<>();
+        section(blank?"Choose a model":"My handhelds","All models",()->catalogue(false));
+        List<String> items=blank?Arrays.asList("RG35XX-H","RG35XX-SP",Overlay.ALLIUM,Overlay.FLIP,Overlay.A30,"RG40XX-V"):shelf.units();
+        for(String unit:items){
+            String card=blank?"":shelf.inserted(unit);
+            String target=blank?unit:shelf.model(card.isEmpty()?unit:card);
+            if(Shelf.hardware(target).equals(Shelf.hardware(Overlay.ROCK)))continue;
+            LinearLayout tile=row(false);
+            tile.setGravity(Gravity.CENTER_HORIZONTAL);
+            tile.setPadding(dp(6),dp(8),dp(6),dp(6));
+            Deck deck=new Deck(this,target,card.isEmpty()?null:shelf.name(card));
+            if(!blank){
+                deck.form=shelf.pref.getInt(unit+".form",0);
+                deck.color=shelf.pref.getInt(unit+".color",0);
+                deck.bounds=shelf.pref.getString(unit+".screen",Deck.resolution(target));
+            }
+            put(tile,deck,-1,dp(landscape?106:84),0,4);
+            String name=blank||shelf.label(unit).equals(Shelf.hardware(target))?retail(target):shelf.label(unit);
+            TextView caption=text(name,15,INK,true);caption.setGravity(Gravity.CENTER);
+            tile.addView(caption,-1,-2);
+            String subtitle=blank?Overlay.chip(target):card.isEmpty()?"Empty SD1":Overlay.title(target);
+            TextView subtitleView=text(subtitle,13,0xff415851,false);subtitleView.setGravity(Gravity.CENTER);
+            tile.addView(subtitleView,-1,-2);
+            action(tile,unit.equals(current)?MINT:0xffffffff,()->{
+                if(blank)shelf.selectUnit(target);else shelf.openUnit(unit);
+                go(0);
+            });
+            tiles.add(tile);
+        }
+        grid(tiles,162);
+        if(blank)return;
+        tiles.clear();
+        section("System cards","Flash image",this::flash);
+        for(String id:shelf.list(false)){
+            String system=shelf.model(id);
+            LinearLayout tile=row(true);
+            tile.setPadding(dp(8),dp(10),dp(6),dp(10));
+            put(tile,new Chip(this,RED),dp(44),dp(53),0,3);
+            LinearLayout info=row(false);
+            String label=shelf.name(id);
+            if(label.equals(Overlay.title(system)+" "+Shelf.hardware(system)))label=Overlay.title(system);
+            info.addView(text(label,15,INK,true));
+            info.addView(text(Shelf.hardware(system),12,0xff415851,false));
+            put(tile,info,0,-2,1,1);
+            boolean inserted=id.equals(shelf.current());
+            action(tile,inserted?MINT:0xffffffff,()->{if(inserted)manage(id);else insert(id);});
+            tiles.add(tile);
+        }
+        grid(tiles,226);
+        section("Games & saves","New card",this::newGames);
+        for(String data:shelf.list(true)){
+            String owner=shelf.slotOwner();
+            boolean active=data.equals(shelf.game(owner));
+            entry(body,shelf.name(data),active?"Inserted   ·   Manage":"Insert into "+shelf.label(current),MINT,()->{if(active)manage(data);else attach(owner,data);});
+        }
     }
     void compatible(String model){
         ArrayList<String> ids=shelf.list(false);
@@ -229,7 +323,7 @@ public class Bench extends Activity {
                 });return;
             }
             String key=i==1?"form":i==2?"color":"orientation";
-            menu(i==1?"Shell shape":i==2?"Finish":"Orientation",i==1?Arrays.asList("Original","Horizontal","Vertical","Clamshell"):i==2?Arrays.asList("Graphite","Berry","Ocean","Sand"):Arrays.asList("Follow Android","Portrait","Landscape"),n->{
+            menu(i==1?"Shell shape":i==2?"Finish":"Orientation",i==1?Arrays.asList("Model photo","Custom horizontal","Custom vertical","Custom clamshell"):i==2?Arrays.asList("Graphite","Berry","Ocean","Sand"):Arrays.asList("Follow Android","Portrait","Landscape"),n->{
                 shelf.pref.edit().putInt(id+"."+key,n).apply();orient(id);showPage();
             });
         });
@@ -402,14 +496,15 @@ public class Bench extends Activity {
         LinearLayout list=row(false);scroll.addView(list);
         AlertDialog picker=new AlertDialog.Builder(this).setTitle(build?"Choose a base board":"Choose a handheld").setView(scroll).setNegativeButton("Cancel",null).create();
         if(build)list.addView(text("The board determines which firmware fits. Customize the shell, display and controls separately.",14,PAPER,false));
-        List<String> targets=new ArrayList<>(Arrays.asList("RG35XX-H","RG35XX-SP",Overlay.FLIP,Overlay.RGB,Overlay.MINI,Overlay.ROCK,Overlay.A30,Overlay.ALLIUM));
+        List<String> targets=new ArrayList<>(Arrays.asList("RG35XX-H","RG35XX-SP",Overlay.ALLIUM,Overlay.FLIP,Overlay.A30));
         for(String name:shelf.hashes.keySet())if(!targets.contains(name))targets.add(name);
+        Collections.addAll(targets,Overlay.RGB,Overlay.MINI,Overlay.ROCK);
         for(String name:targets){
             LinearLayout item=row(true);item.setPadding(dp(8),dp(5),dp(8),dp(5));
             put(item,new Deck(this,name,null),dp(98),dp(70),0,3);
             LinearLayout label=row(false);
             String choices=name.equals("RG35XX-H")?"muOS  •  NextUI  •  KNULLI  •  Batocera":name.equals(Overlay.A30)?"MinUI   ·   ARM32 required":name.equals(Overlay.FLIP)?"MinUI  •  spruceOS":Overlay.supported(name)?Overlay.title(name):name.equals("RG35XX-SP")?"muOS":"muOS (experimental)";
-            label.addView(text(Shelf.hardware(name),17,INK,true));
+            label.addView(text(retail(name),17,INK,true));
             label.addView(text(Overlay.chip(name)+"   /   "+Deck.resolution(name),12,0xff536362,false));
             label.addView(text(name.equals(Overlay.RGB)?"MinUI  •  ArkOS":name.equals(Overlay.ALLIUM)?"Allium  •  Onion GameSwitcher":choices,13,INK,true));
             put(item,label,0,-2,1,2);
@@ -528,6 +623,9 @@ public class Bench extends Activity {
             {"Retro Game Corps","Miyoo Mini and Onion setup guide","https://retrogamecorps.com/2022/01/27/miyoo-mini-onion-guide/"},
             {"Retro Game Corps","Powkiddy RGB30 setup guide","https://retrogamecorps.com/2023/10/27/powkiddy-rgb30-starter-guide/"}
         })entry(body,item[0]+"  ↗",item[1],0,()->url(item[2]));
+        body.addView(text("Handheld photos",18,INK,true));
+        entry(body,"Retrosizer  ↗","Device photos and size comparisons",0,()->url("https://retrosizer.com/"));
+        entry(body,"Retro Catalog  ↗","Device photos and specifications",0,()->url("https://retrocatalog.com/"));
     }
     void pick(int request){startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),request);}
     void backup(String id){
