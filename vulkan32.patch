@@ -1,0 +1,60 @@
+--- a/vkshim.c
++++ b/vkshim.c
+@@ -689,0 +690 @@
++static uint64_t read_handle(const uint64_t *h,size_t width,size_t i){uint64_t v=0;memcpy(&v,(const char*)h+i*width,width);return v;}
+@@ -707 +708 @@
+-        if (handles[i]) {
++        if (read_handle(handles,hsize,i)) {
+@@ -723 +724 @@
+-      uint64_t h = handles[i];
++      uint64_t h = read_handle(handles,hsize,i);
+@@ -775 +776 @@
+-  for (size_t i = 0; handles && i < n; i++) made_count += handles[i] != 0;
++  for (size_t i = 0; handles && i < n; i++) made_count += read_handle(handles,hsize,i) != 0;
+@@ -795,3 +796,3 @@
+-    r->made[i].handle = handles[i];
+-    r->made[i].live = handles[i] != 0;
+-    find_alloc(handles[i], &r->made[i]);
++    r->made[i].handle = read_handle(handles,hsize,i);
++    r->made[i].live = read_handle(handles,hsize,i) != 0;
++    find_alloc(read_handle(handles,hsize,i), &r->made[i]);
+@@ -809 +810 @@
+-    struct hent *held = hget(handles[i]);
++    struct hent *held = hget(read_handle(handles,hsize,i));
+@@ -811 +812 @@
+-      shim_log("%s made %llx, which a %s record (%llu) still held", shim_cmd_names[r->cmd], (unsigned long long)handles[i],
++      shim_log("%s made %llx, which a %s record (%llu) still held", shim_cmd_names[r->cmd], (unsigned long long)read_handle(handles,hsize,i),
+@@ -813 +814 @@
+-      handle_died(handles[i]);
++      handle_died(read_handle(handles,hsize,i));
+@@ -815,2 +816,2 @@
+-    hput(handles[i], r, (uint32_t)i);
+-    struct obj_state *st = state_get(handles[i], 1);
++    hput(read_handle(handles,hsize,i), r, (uint32_t)i);
++    struct obj_state *st = state_get(read_handle(handles,hsize,i), 1);
+@@ -822 +823 @@
+-    struct obj_state *st = state_get(handles[0], 1);
++    struct obj_state *st = state_get(read_handle(handles,hsize,0), 1);
+@@ -830 +831 @@
+-    for (size_t i = 0; i < n; i++) state_get(handles[i], 1)->pool = pool;
++    for (size_t i = 0; i < n; i++) state_get(read_handle(handles,hsize,i), 1)->pool = pool;
+@@ -838 +839 @@
+-        state_get(handles[i], 1)->layout = layout;
++        state_get(read_handle(handles,hsize,i), 1)->layout = layout;
+@@ -990 +991 @@
+-    uint64_t h = handles[i];
++    uint64_t h = read_handle(handles,hsize,i);
+@@ -1703 +1704 @@
+-        if (r->made[i].live && r->made[i].handle) r->made[i].loader = *(uint64_t *)(uintptr_t)r->made[i].handle;
++        if (r->made[i].live && r->made[i].handle) r->made[i].loader = *(uintptr_t *)(uintptr_t)r->made[i].handle;
+@@ -2217 +2218 @@
+-                                                    : *(uint64_t *)(uintptr_t)r->made[i].handle;
++                                                    : *(uintptr_t *)(uintptr_t)r->made[i].handle;
+@@ -2234,2 +2235,2 @@
+-    if (got[i] != r->made[i].handle) {
+-      shim_log("%s: object came back at %llx, not %llx", shim_cmd_names[r->cmd], (unsigned long long)got[i],
++    if (read_handle(got,dispatchable(t)?sizeof(void*):8,i) != r->made[i].handle) {
++      shim_log("%s: object came back at %llx, not %llx", shim_cmd_names[r->cmd], (unsigned long long)read_handle(got,dispatchable(t)?sizeof(void*):8,i),
+@@ -2241 +2242 @@
+-    if (first[i]) *(uint64_t *)(uintptr_t)r->made[i].handle = first[i];
++    if (first[i]) *(uintptr_t *)(uintptr_t)r->made[i].handle = first[i];

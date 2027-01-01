@@ -1,0 +1,121 @@
+--- a/include/dmtcp.h
++++ b/include/dmtcp.h
+@@ -329 +329 @@
+-  char padding[1760];
++  MemRegion sigpage; char padding[1744];
+--- a/jalib/jalloc.cpp
++++ b/jalib/jalloc.cpp
+@@ -147 +147 @@
+-# if defined(HAS_128_BIT_INLINE_ASM) || defined(HAS_128_BIT_LIBATOMIC)
++# if defined(__SIZEOF_INT128__)
+--- a/src/mtcp/mtcp_restart.c
++++ b/src/mtcp/mtcp_restart.c
+@@ -560 +560 @@
+-    if (mtcp_sys_munmap((void*) current_brk, new_brk - current_brk) == -1) {
++    if (mtcp_sys_munmap((void*) current_brk, (size_t)(new_brk - current_brk)) == -1) {
+@@ -754,0 +755 @@
++        mtcp_strcmp(area.name, "[sigpage]") == 0 ||
+@@ -799,0 +801 @@
++  restore_vdso_vvar_work(&rinfo->currentSigpage, &rinfo->ckptHdr.sigpage, "[sigpage]");
+@@ -805,4 +807,2 @@
+-  if (rinfo->currentVdso.startAddr != 0) {
+-    mtcp_setauxval(rinfo->environ, AT_SYSINFO_EHDR,
+-                   (unsigned long int) rinfo->ckptHdr.vdso.startAddr);
+-  }
++  // PRoot can place the helper auxv beyond the copied stack mapping.
++  // The guest stack and auxv are restored from the checkpoint below.
+@@ -1273,0 +1274 @@
++  rinfo->currentSigpage = (MemRegion){0,0};
+@@ -1288,0 +1290 @@
++    } else if (mtcp_strcmp(area.name,"[sigpage]")==0) {rinfo->currentSigpage.startAddr=(uintptr_t)area.addr; rinfo->currentSigpage.endAddr=(uintptr_t)area.endAddr;
+@@ -1301,0 +1304 @@
++  remapRegionToReservedArea(&rinfo->currentSigpage,addr,"[sigpage]");
+--- a/src/mtcp/mtcp_restart.h
++++ b/src/mtcp/mtcp_restart.h
+@@ -101,0 +102 @@
++  MemRegion currentSigpage;
+--- a/src/mtcp/mtcp_sys.h
++++ b/src/mtcp/mtcp_sys.h
+@@ -320 +320 @@
+-                              offset / 4096)
++                              ((unsigned long)((offset) / 4096)))
+--- a/src/mtcp/mtcp_util.c
++++ b/src/mtcp/mtcp_util.c
+@@ -936,2 +936,2 @@
+-  Elf64_auxv_t *auxv = (Elf64_auxv_t *)evp;
+-  Elf64_auxv_t *p;
++  Elf32_auxv_t *auxv = (Elf32_auxv_t *)evp;
++  Elf32_auxv_t *p;
+--- a/src/plugin/pid/sched_wrappers.cpp
++++ b/src/plugin/pid/sched_wrappers.cpp
+@@ -248,0 +249 @@
++#ifndef __arm__
+@@ -392,0 +394 @@
++#endif
+--- a/src/plugin/timer/timerwrappers.h
++++ b/src/plugin/timer/timerwrappers.h
+@@ -32,2 +32,4 @@
+-# define _real_timer_gettime          NEXT_FNC(timer_gettime)
+-# define _real_timer_settime          NEXT_FNC(timer_settime)
++extern "C" __typeof__(timer_gettime) __timer_gettime64;
++# define _real_timer_gettime          NEXT_FNC(__timer_gettime64)
++extern "C" __typeof__(timer_settime) __timer_settime64;
++# define _real_timer_settime          NEXT_FNC(__timer_settime64)
+@@ -38,3 +40,6 @@
+-# define _real_clock_getres          NEXT_FNC(clock_getres)
+-# define _real_clock_gettime         NEXT_FNC(clock_gettime)
+-# define _real_clock_settime         NEXT_FNC(clock_settime)
++extern "C" __typeof__(clock_getres) __clock_getres64;
++# define _real_clock_getres          NEXT_FNC(__clock_getres64)
++extern "C" __typeof__(clock_gettime) __clock_gettime64;
++# define _real_clock_gettime         NEXT_FNC(__clock_gettime64)
++extern "C" __typeof__(clock_settime) __clock_settime64;
++# define _real_clock_settime         NEXT_FNC(__clock_settime64)
+--- a/src/processinfo.cpp
++++ b/src/processinfo.cpp
+@@ -209 +209 @@
+-  vvarVClock = {0, 0};
++  vvarVClock = {0, 0}; sigpage = {0, 0};
+@@ -273,0 +274 @@
++    } else if (Util::strEquals(area.name, "[sigpage]")) { sigpage.startAddr = (uintptr_t)area.addr; sigpage.endAddr = (uintptr_t)area.endAddr;
+@@ -354 +355 @@
+-  vvarVClock = {0, 0};
++  vvarVClock = {0, 0}; sigpage = {0, 0};
+@@ -402 +403 @@
+-  uint64_t requestedAddr = restoreBuf.startAddr;
++  uint64_t requestedAddr = restoreBuf.startAddr ? restoreBuf.startAddr : 0x48000000;
+@@ -865 +866 @@
+-  o & vdso & vvar & vvarVClock;
++  o & vdso & vvar & vvarVClock & sigpage;
+--- a/src/rlimitfloatenv.cpp
++++ b/src/rlimitfloatenv.cpp
+@@ -64 +64 @@
+-    if (_rlim_cur <= rlim.rlim_max) {                                        \
++    if (_rlim_cur == rlim.rlim_cur) {} else if (_rlim_cur <= rlim.rlim_max) {                                        \
+--- a/src/threadlist.cpp
++++ b/src/threadlist.cpp
+@@ -317,7 +317 @@
+-#ifdef __aarch64__
+-  // Supernova glibc 2.44 waits on joinstate even when Android lacks
+-  // PR_GET_TID_ADDRESS. Let a successful kernel query override this.
+-  auto libc = dmtcp::Util::glibcVersion();
+-  if (libc.major == 2 && libc.minor == 44)
+-    th->ctid = (pid_t*)((char*)pthread_self() + 0x428);
+-#endif
++  if (dmtcp::Util::glibcVersion().minor == 44) th->ctid=(pid_t*)((char*)pthread_self()+0x220);
+--- a/src/tls.cpp
++++ b/src/tls.cpp
+@@ -287,3 +287,2 @@
+-  if (mtcp_syscall(__ARM_NR_set_thread_area,
+-                   &mtcp_sys_errno,
+-                   thread->tlsInfo.tlsAddr) != 0) {
++  if (_real_syscall(__ARM_NR_set_tls,
++                   thread->tlsInfo.tlsAddr + 1216,0,0,0,0,0,0) != 0) {
+@@ -485 +484 @@
+-  mtcp_sys_kernel_set_tls(sysinfo);
++  _real_syscall(__ARM_NR_set_tls,(long)sysinfo,0,0,0,0,0,0);
+--- a/src/writeckpt.cpp
++++ b/src/writeckpt.cpp
+@@ -562,0 +563,2 @@
++      Util::strEquals(area.name, "[vdso]") ||
++      Util::strEquals(area.name, "[sigpage]") ||

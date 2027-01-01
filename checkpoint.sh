@@ -21,6 +21,12 @@ case "$1" in
             done
             touch /cham-snap/freeze || exit 1
             [ "$#" -gt 0 ] && /cham-snap/bin/waitgpu "$@" || exit 1
+            for marker do
+                if [ -f "$marker" ]; then
+                    [ "$(cat "$marker")" = S ] || exit 1
+                    touch "$DMTCP_CHECKPOINT_DIR/expect-${marker##*/}" || exit 1
+                fi
+            done
         fi
         dmtcp_command -p "$p" -bc || exit 1
         if [ "$CHAM_TREE" = 1 ]; then

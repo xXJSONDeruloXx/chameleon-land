@@ -140,8 +140,20 @@ int MI_SYS_FlushInvCache(void *ptr,unsigned len){return 0;}
 int MI_GFX_Open(void){return 0;}
 int MI_GFX_Close(void){return 0;}
 int MI_GFX_WaitAllDone(int all,uint16_t fence){return 0;}
-typedef struct {uint64_t base;unsigned fmt,w,h,pitch;} Surface;
-typedef struct {int x,y,w,h;} Rect;
+#include "mini_gl.h"
+#include <dlfcn.h>
+static int accelerated(char *from,Surface *a,Rect s,char *to,Surface *b,Rect d,int mirror,int rotation){
+    static int tried;
+    static typeof(mini_blit) *blit;
+    if(!tried){
+        tried=1;
+        if(getenv("CHAM_GL")){
+            void *gl=dlopen("/gpu/mini_gl.so",RTLD_NOW);
+            if(gl)blit=dlsym(gl,"mini_blit");
+        }
+    }
+    return blit&&blit(from,a,s,to,b,d,mirror,rotation);
+}
 static char *pixels(Surface *s,Rect r){
     if(!s->w||s->w>4096||!s->h||s->h>4096||s->pitch>32768||
        r.x<0||r.y<0||r.w<=0||r.h<=0||r.w>s->w||r.h>s->h||r.x>s->w-r.w||r.y>s->h-r.h)return NULL;
@@ -153,6 +165,10 @@ int MI_GFX_BitBlit(Surface *a,Rect *src,Surface *b,Rect *dst,int *opts,uint16_t 
     char *from=pixels(a,s),*to=pixels(b,d);
     if(!from||!to)return -1;
     int mirror=opts?opts[16]:0,rotation=opts?opts[17]:0;
+    if(accelerated(from,a,s,to,b,d,mirror,rotation)){
+        if(fence)*fence=0;
+        return 0;
+    }
     int map[4096];
     for(int x=0;x<d.w;x++)map[x]=x*((rotation&1)?s.h:s.w)/d.w;
     for(int y=0;y<d.h;y++){
@@ -269,6 +285,9 @@ int SDL_Flip(SdlFrame *surface){
     if(!surface||!panel||!surface->pixels||surface->pitch!=2560||surface->width!=640||surface->height!=480)return -1;
     unsigned *target=resolve(DISPLAY,640*480*4);
     if(!target)return -1;
+    Surface screen={0,0,640,480,2560};
+    Rect full={0,0,640,480};
+    if(accelerated(surface->pixels,&screen,full,(char*)target,&screen,full,0,2))return 0;
     for(unsigned i=0;i<640*480;i++)target[640*480-1-i]=((unsigned*)surface->pixels)[i];
     return 0;
 }

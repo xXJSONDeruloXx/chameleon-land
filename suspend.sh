@@ -18,6 +18,38 @@ tar xf source.tar
 cd dmtcp
 patch -p1 < "$repo/suspend.patch"
 python3 "$repo/cross.py"
+if [ "${1:-64}" = 32 ]; then
+ # The ARMHF timer hooks resolve glibc's time64 entry points.
+ export CPPFLAGS="${CPPFLAGS:-} -D_TIME_BITS=64 -D_FILE_OFFSET_BITS=64"
+ patch -p1 < "$repo/suspend32.patch"
+ out="$repo/out/system/suspend32"
+ mkdir -p "$out"
+ cc="arm-linux-gnueabihf-gcc ${CHAM_CFLAGS:-}"
+ host=(--host=arm-linux-gnueabihf --build=x86_64-linux-gnu)
+ bash configure-arm "${host[@]}" --prefix=/cham-snap CC="$cc" CXX="arm-linux-gnueabihf-g++ ${CHAM_CFLAGS:-}"
+ sed -i 's|^#define ELF_INTERPRETER .*|#define ELF_INTERPRETER "/lib/ld-linux-armhf.so.3"|' include/config.h
+ sed -i 's/-fno-stack-protector -g -O0/-fno-stack-protector -g -O2 -marm -fno-builtin/' src/mtcp/Makefile
+ make -j6 ARM_HOST=yes LIBS=-latomic
+ touch src/mtcp/main.c
+ make -C src/mtcp ARM_HOST=yes LDFLAGS=-Wl,-Ttext-segment=0x100000
+ for f in bin/dmtcp_{command,coordinator,launch,restart} bin/mtcp_restart lib/dmtcp/libdmtcp.so;do
+    arm-linux-gnueabihf-strip "$f" -o "$out/${f##*/}"
+ done
+ $cc -O2 "$repo/waitgpu.c" -o "$out/waitgpu"
+ dash="$repo/out/sources/dash.tar.gz"
+ if [ ! -e "$dash" ]; then
+    curl -fsSL https://deb.debian.org/debian/pool/main/d/dash/dash_0.5.12.orig.tar.gz -o "$dash"
+ fi
+ echo "6a474ac46e8b0b32916c4c60df694c82058d3297d8b385b74508030ca4a8f28a  $dash" | sha256sum -c -
+ mkdir ../dash
+ cd ../dash
+ tar xf "$dash" --strip-components=1
+ CC="$cc" ./configure "${host[@]}" --disable-lineno
+ make -j6
+ arm-linux-gnueabihf-strip src/dash -o "$out/dash"
+ cp COPYING "$out/COPYING.dash"
+ exit
+fi
 bash configure-arm --host=aarch64-linux-gnu --build=x86_64-linux-gnu --prefix=/cham-snap
 sed -i 's|^#define ELF_INTERPRETER .*|#define ELF_INTERPRETER "/lib/ld-linux-aarch64.so.1"|' include/config.h
 make -j6 HOST_IS_AARCH64=aarch64 LIBS=-latomic

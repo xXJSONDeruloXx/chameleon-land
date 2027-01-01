@@ -31,3 +31,5 @@ bridge(){
 }
 bridge sdl2.c sdl32.so
 bridge miyoo.c miyoo.so
+"$tools/clang" --target=armv7-linux-gnueabihf --sysroot="$PWD/$base/sys/usr/arm-linux-gnueabihf" -shared -fuse-ld=lld -fPIC -O3 -nostdlib \
+    -idirafter "$tools/../sysroot/usr/include" mini_gl.c -Lout/system/gpu32 -l:libEGL.so.1 -l:libGLESv2.so.2 -o out/system/gpu32/mini_gl.so

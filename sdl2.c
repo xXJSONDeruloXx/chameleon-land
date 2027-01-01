@@ -232,7 +232,8 @@ int SDL_DYNAPI_entry(unsigned version,void **table,unsigned size){
     const char *platform=getenv("CHAMELEON");
     if(platform)frontend=!strcmp(platform,"h700")?2:!strcmp(platform,"my355")?3:(!strcmp(platform,"rgb30")||!strcmp(platform,"my282"))?4:1;
     if(frontend){setenv("SDL_VIDEODRIVER","dummy",1);setenv("SDL_AUDIODRIVER","dummy",1);}
-    if(getenv("CHAM_GL")&&(!strcmp(program_invocation_short_name,"minui.elf")||!strcmp(program_invocation_short_name,"nextui.elf")||!strcmp(program_invocation_short_name,"minarch.elf")||!strcmp(program_invocation_short_name,"retroarch")||!strcmp(program_invocation_short_name,"ra64.universal"))){
+    if(getenv("CHAM_GL")&&(!strcmp(program_invocation_short_name,"minui.elf")||!strcmp(program_invocation_short_name,"nextui.elf")||!strcmp(program_invocation_short_name,"minarch.elf")||!strcmp(program_invocation_short_name,"retroarch")||!strcmp(program_invocation_short_name,"ra64.universal")||
+        (getenv("SPRUCE_INPUT")&&(!strcmp(program_invocation_short_name,"MainUI")||!strcmp(program_invocation_short_name,"python3.10"))))){
         accelerated=1;
         unsetenv("SDL_VIDEO_EGL_DRIVER");
         unsetenv("SDL_VIDEO_GL_DRIVER");
@@ -255,7 +256,7 @@ int SDL_DYNAPI_entry(unsigned version,void **table,unsigned size){
         if(bus)bus[20]=!strcmp(program_invocation_short_name,"ra64.universal");
         initialize_subsystem=table[14];table[14]=flip_init;
     }
-    if(frontend>=3){
+    if(frontend>=3||(platform&&!strcmp(platform,"tg5040"))){
         table[37]=open_legacy;table[43]=pause_audio;table[51]=lock_audio;
         table[53]=unlock_audio;table[55]=close_audio;
     }

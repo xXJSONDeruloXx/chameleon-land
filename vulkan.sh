@@ -28,6 +28,14 @@ cp -r droiddeck-vk/tools/snapshot/vkshim .
 source <(sed -n '31,53p' droiddeck-vk/tools/snapshot/build.sh)
 python3 vkshim/gen.py "$vk/registry/vk.xml" >/dev/null
 patch -d vkshim -p1 < "$repo/vulkan.patch"
-aarch64-linux-gnu-gcc -shared -fPIC -fvisibility=hidden -O2 -Wno-incompatible-pointer-types -Wno-discarded-qualifiers \
- -I"$vk/include" -Iplatform -Ivkshim vkshim/vkshim.c vkshim/vkshim_gen.c -ldl -lpthread -o libvkshim.so
-aarch64-linux-gnu-strip libvkshim.so -o "$repo/out/system/gpu/libvkshim.so"
+target=aarch64-linux-gnu
+dest="$repo/out/system/gpu"
+if [ "${1:-64}" = 32 ]; then
+ target=arm-linux-gnueabihf
+ dest+=32
+ patch -d vkshim -p1 < "$repo/vulkan32.patch"
+fi
+mkdir -p "$dest"
+$target-gcc ${CHAM_CFLAGS:-} -shared -fPIC -fvisibility=hidden -O2 -Wno-incompatible-pointer-types -Wno-discarded-qualifiers \
+ -I"$vk/include" -Iplatform -Ivkshim vkshim/vkshim.c vkshim/vkshim_gen.c -ldl -lpthread -latomic -o libvkshim.so
+$target-strip libvkshim.so -o "$dest/libvkshim.so"

@@ -91,7 +91,7 @@ Flash Supernova and ROCKNIX first. Download all three RG35XX-H Gladiator II arch
 
 ![KNULLI EmulationStation on Pocket Nova](docs/knulli.png)
 
-The host extracts the image's EmulationStation, theme, RetroArch and selected cores. It uses the ROCKNIX loader and software graphics libraries in place of the board's Mali stack. A launch script connects EmulationStation to the included RetroArch. The full Batocera configuration generator and hardware services are unavailable. The software renderer can make transitions slow.
+The host extracts the image's EmulationStation, theme, RetroArch and selected cores. It uses the ROCKNIX loader and either the Adreno renderer or Mesa software rendering in place of the board’s Mali stack. A launch script connects EmulationStation to the included RetroArch. The full Batocera configuration generator and hardware services are unavailable. The software renderer can make transitions slow.
 
 ## Trying ROCKNIX
 
@@ -101,7 +101,7 @@ The host extracts the image's EmulationStation, theme, RetroArch and selected co
 
 ![ROCKNIX EmulationStation rendering Art Book Next on Pocket FIT Elite](docs/rocknix.png)
 
-This profile runs the image's ARM64 EmulationStation with its Mesa software renderer at 640 × 480. A launch script bridges EmulationStation to the image's RetroArch and selected cores in place of the systemd-dependent runemu.sh path. Hardware settings, board services, updates, other emulators and custom core choices are unsupported. See the [console tests](docs/testing-12.md).
+This profile runs the image’s ARM64 EmulationStation at 640 × 480 with optional Adreno acceleration and a Mesa software fallback. A launch script bridges EmulationStation to the image's RetroArch and selected cores in place of the systemd-dependent runemu.sh path. Hardware settings, board services, updates, other emulators and custom core choices are unsupported. See the [console tests](docs/testing-12.md).
 
 ## Trying spruceOS
 
@@ -113,7 +113,7 @@ This profile runs the image's ARM64 EmulationStation with its Mesa software rend
 |---|---|---|
 | ![spruceOS home](docs/spruce.png) | ![Game list and recent frame](docs/spruce-rom.png) | ![Quick Menu](docs/spruce-quick.png) |
 
-The adapter starts `spruce/scripts/principal.sh` with the Flip profile. Its own launcher runs Python 3.10 and PyUI. PyUI reads a virtual Linux input device. Its standard launch script runs `ra64.universal`. The host selects software SDL and RGUI and disables the stock in-game overlay at setup. Game saves and states go under `States/spruceOS` when shared. Settings stay on SD1. This is a selective installation. Other apps, firmware flashing, board services, updates, and the complete core catalogue are outside this profile. [GB](docs/spruce-game.png), GBA, SNES and NES have been exercised. Reflash to a new card to install the expanded core selection and PortMaster files. Back up your existing saves first. PortMaster on spruceOS remains unverified.
+The adapter starts `spruce/scripts/principal.sh` with the Flip profile. Its own launcher runs Python 3.10 and PyUI. PyUI reads a virtual Linux input device. Its standard launch script runs `ra64.universal`. The host selects SDL and RGUI and disables the stock in-game overlay at setup. On compatible Adreno hosts, PyUI and RetroArch can both use [accelerated disk suspend](docs/testing-14.md#spruceos-on-miyoo-flip). Game saves and states go under `States/spruceOS` when shared. Settings stay on SD1. This is a selective installation. Other apps, firmware flashing, board services, updates, and the complete core catalogue are outside this profile. [GB](docs/spruce-game.png), GBA, SNES and NES have been exercised. Reflash to a new card to install the expanded core selection and PortMaster files. Back up your existing saves first. PortMaster on spruceOS remains unverified.
 
 ## On the workbench
 
@@ -136,7 +136,7 @@ The adapter starts `spruce/scripts/principal.sh` with the Flip profile. Its own 
 ## Playing something
 
 - Hold the screen and import a Game Boy or Game Boy Color ROM. Find it under Explore. For a free test, run `python spark.py` to build the included original homebrew source, then transfer `out/Spark Garden.gb`. Move with the D-pad to collect stars.
-- Open Applications → PortMaster, let the catalogue sync, open Ready to Run Ports, and choose 2048. Exit PortMaster and launch it from Explore → Ports. Press Start. Back opens the RetroArch quick menu. To return, use B at the quick menu and choose Quit. ZIP import queues a trusted package in PortMaster's autoinstall folder. The live catalogue is the tested installation path.
+- Open Applications → PortMaster, let the catalogue sync, open Ready to Run Ports, and choose 2048. Exit PortMaster and launch it from Explore → Ports. Press Start. Back opens the RetroArch quick menu. To return, use B at the quick menu and choose Quit. ZIP import queues a trusted package in PortMaster's autoinstall folder. Both the live catalogue and [ZIP autoinstall with disk resume](docs/testing-14.md#portmaster-on-supernova) have been exercised with 2048.
 - Pickles quicksave and quickload use muOS's control pipe. Close the Pickles menu before using them. Live suspend stops the guest process group. Android can reclaim background processes, so save before leaving.
 
 | Applications | PortMaster | RetroArch |
@@ -151,9 +151,9 @@ The card supplies muxfrontend, Pickles, RetroArch, the cores, PortMaster and lau
 
 ## Graphics and suspend
 
-Tap the handheld picture to change **Adreno acceleration**. Auto probes a real offscreen EGL context using [DroidDeck's Mesa sources](https://github.com/Droid-Deck/Drivers-CI/releases/tag/DD-Turnip-v1.8.0), Turnip and Zink on compatible Qualcomm devices. The probe requires a successful draw and pixel check. Turn acceleration off for software rendering if an image fails after the probe. See [accelerated checkpoint tests](docs/testing-13.md) and [earlier renderer and input results](docs/testing-12.md). Guest SDL and GLES frames still pass through CPU readback. A hardware renderer does not change a software emulator core into a GPU core.
+Tap the handheld picture to change **Adreno acceleration**. Auto probes a real offscreen EGL context using [DroidDeck's Mesa sources](https://github.com/Droid-Deck/Drivers-CI/releases/tag/DD-Turnip-v1.8.0), Turnip and Zink on compatible Qualcomm devices. The probe requires a successful draw and pixel check. Turn acceleration off for software rendering if an image fails after the probe. See [ARM32 accelerated checkpoints](docs/testing-14.md), [ARM64 accelerated checkpoints](docs/testing-13.md) and [earlier renderer and input results](docs/testing-12.md). Guest SDL and GLES frames still pass through CPU readback. A hardware renderer does not change a software emulator core into a GPU core.
 
-**Pause in memory** stops the running process group. Android may reclaim it. For a disk checkpoint, enable **Disk suspend (beta)** on the handheld before powering on. Check the [tested profiles](docs/testing-13.md) before enabling it. Hold the screen or press L1 + R1 and choose **Suspend to disk and exit**. There is also a **Save & exit** notification action. Power on that card and choose **Resume** with the same SD2, save settings and acceleration setting. Resume keeps the slot until you replace it or choose **Discard and boot**.
+**Pause in memory** stops the running process group. Android may reclaim it. For a disk checkpoint, enable **Disk suspend (beta)** on the handheld before powering on. Check the [ARM32](docs/testing-14.md) and [ARM64](docs/testing-13.md) results before enabling it. Hold the screen or press L1 + R1 and choose **Suspend to disk and exit**. There is also a **Save & exit** notification action. Power on that card and choose **Resume** with the same SD2, save settings and acceleration setting. Resume keeps the slot until you replace it or choose **Discard and boot**. New accelerated checkpoints wait for GPU reconstruction before showing the saved image. If graphics fail to resume, the checkpoint stays available for another attempt.
 
 Disk mode requires 4 KiB memory pages. On supported Adreno devices, leave acceleration on **Auto**. The controls panel reports the guest renderer. A successful probe alone does not guarantee a GPU renderer in every program.
 
@@ -177,13 +177,20 @@ The same SD2 carried Spark Garden and a Pickles quicksave from the SP to the H. 
 
 On the Nova, all 15 cached photos matched separate downloads by SHA-256. The 0.11.0 release ran on Android virtual displays at 1080 × 2340, 1600 × 2560 and 2560 × 1600. Selecting the Miyoo Mini from the tablet shelf restored its Onion and games cards. The game then launched on the physical handheld. Physical phone and tablet testing remains open.
 
-NextUI uses software SDL with simplified blending. The H700 adapter displays Minarch's uploaded RGBA frames directly, bypassing shader passes. Shader effects, overlays, hardware mixer controls and native GLES rendering are unavailable. The ARM64 restriction applies to the handheld software. ROMs still use the firmware's emulators.
+NextUI uses guest GLES on the accelerated path. With software graphics the H700 adapter displays Minarch’s uploaded RGBA frames directly and skips shader passes. Hardware mixer controls are unavailable. Handheld programs run as native ARM binaries. ROMs use the firmware’s emulators.
 
 muOS reads Android battery status. Other board telemetry, hardware brightness, Bluetooth, system updates and power operations are unsupported. OpenGL ports, other cores and hardware, ZIP autoinstall and audio fidelity are unverified. The optional OpenGL splash fails on the software backend. Use the host menu to exit. No affiliation with the projects or device vendors.
 
 ## Build
 
 For a Linux host check of the Mini adapter, run `gcc -O2 tests/mini.c -ldl -o /tmp/chameleon-mini-test && /tmp/chameleon-mini-test`. It covers framebuffer rotation and scaling, memory bounds, Back and stereo sample conversion. The Android build runs `armhf.sh` with the Linux NDK and checksum-pinned Ubuntu cross headers. The 32-bit PRoot loader uses the same source revision as the 64-bit loader.
+
+For the Mini GLES comparison on a Linux host with Mesa, EGL and GLES3 development headers, run
+
+```sh
+gcc -O2 tests/mini_gl.c mini_gl.c -ldl -lEGL -lGLESv2 -o /tmp/mini-gl-test
+EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 /tmp/mini-gl-test
+```
 
 ### ROCKNIX disk reader host test
 
@@ -233,7 +240,7 @@ Batocera 44 stores the system and cores in separate SquashFS files. The extracte
 
 Use PowerShell 7 on Windows, JDK 25, Android platform 35, build tools 36.0.0 and NDK 27.3.13750724 under ANDROID_HOME. Install WSL Ubuntu with git, curl, patch, make, build-essential, gcc-aarch64-linux-gnu and the same Linux NDK under ~/android-sdk/ndk or set NDK in WSL.
 
-The offscreen SDL3 build uses CMake and Ninja. The Vulkan shim build uses Git, Python 3 and the pinned Vulkan headers. The GPU build additionally uses GitHub CLI on Windows and Meson, Ninja, pkg-config, wayland-scanner, g++-aarch64-linux-gnu, Python Mako, PyYAML, packaging, bison and flex in WSL Ubuntu. Use a recent Meson on the WSL PATH. `gpu.sh` prepares an Ubuntu Noble arm64 sysroot or accepts CHAM_SYSROOT in WSL. `suspend.sh` cross-compiles the pinned DMTCP sources for 4 KiB pages. Delete the generated GPU check or mtcp_restart binary to force its dependency build.
+The offscreen SDL3 build uses CMake and Ninja. The Vulkan shim build uses Git, Python 3 and the pinned Vulkan headers. The GPU build additionally uses GitHub CLI on Windows and Meson, Ninja, pkg-config, wayland-scanner, g++-aarch64-linux-gnu, Python Mako, PyYAML, packaging, bison and flex in WSL Ubuntu. Use a recent Meson on the WSL PATH. Install `g++-arm-linux-gnueabihf` as well for the ARM32 build. `gpu.sh` prepares Ubuntu Noble arm64 and armhf sysroots or accepts `CHAM_SYSROOT` and `CHAM_SYSROOT32` respectively in WSL. `suspend.sh` cross-compiles the pinned DMTCP sources for 4 KiB pages. Delete the generated GPU check or mtcp_restart binary to force its dependency build.
 
 Run `./build.ps1`. First build fetches the [DroidDeck PRoot build scripts](https://github.com/Droid-Deck/DroidDeck/tree/eabcfc7b74e34b364050c6449a3e233d9eb1b774/tools/proot) and verified upstream sources. To use the release source supplement, extract it into out/sources before building. The APK is signed with your local key under %LOCALAPPDATA%/ChameleonLandSigning. Keep this private. The optional -Debuggable flag is for local run-as tests.
 

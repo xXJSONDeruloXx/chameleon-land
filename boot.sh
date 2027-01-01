@@ -1,10 +1,12 @@
 #!/bin/sh
 export PATH=/bin:/usr/bin:/sbin:/usr/sbin HOME=/root XDG_RUNTIME_DIR=/run
-echo /panel.so >/etc/ld.so.preload
+if [ -n "$A30_INPUT$MINI_INPUT" ]; then : >/etc/ld.so.preload; else echo /panel.so >/etc/ld.so.preload; fi
 if [ "$CHAMELEON" = batocera ]; then
     export BAT44=1 CHAMELEON=knulli
 fi
-if [ "$CHAMELEON" = arkos ]; then
+if [ -n "$A30_INPUT$MINI_INPUT" ]; then
+    export LD_LIBRARY_PATH=/usr/lib32:/lib:/usr/lib MESA_SHADER_CACHE_DISABLE=true
+elif [ "$CHAMELEON" = arkos ]; then
     export LD_LIBRARY_PATH=/compat:/usr/lib/aarch64-linux-gnu:/usr/lib:/usr/local/lib:/usr/lib/aarch64-linux-gnu/pulseaudio
 elif [ "$CHAMELEON" = knulli ]; then
     export LD_LIBRARY_PATH=/compat:/lib:/usr/lib:/usr/lib/pulseaudio
@@ -49,6 +51,12 @@ if [ "$CHAM_TREE" = 1 ]; then
         case "$CHAMELEON" in
             rocknix|knulli|arkos) : >/etc/ld.so.preload ;;
             h700) if [ "$CHAM_GL" = 1 ]; then echo /mixer.so; else echo /h700.so; fi >>/etc/ld.so.preload ;;
+            spruce)
+                # Keep both input FIFOs open for programs launched after restore.
+                exec 5<>/dev/input/event0
+                exec 6<>/dev/input/event2
+                /bin/sh /checkpoint.sh restore
+                exit $? ;;
         esac
         exec /bin/sh /checkpoint.sh restore
     fi
@@ -95,6 +103,7 @@ if [ "$CHAMELEON" = rocknix ] || [ "$CHAMELEON" = knulli ] || [ "$CHAMELEON" = a
     elif [ "$CHAMELEON" = knulli ]; then
         export HOME=/userdata/system XDG_CONFIG_HOME=/userdata/system/configs KNULLI_INPUT=1
         ES=$XDG_CONFIG_HOME/emulationstation
+        if [ "$BAT44" != 1 ] && ! command -v stat >/dev/null; then ln -sfn /usr/bin/coreutils /bin/stat; fi
         mkdir -p "$ES" /userdata/roms/bios /storage/.config/retroarch /userdata/saves /userdata/system/logs
         [ -e "$HOME/batocera.conf" ] || cp /usr/share/batocera/datainit/system/batocera.conf "$HOME/"
         if [ ! -e "$ES/es_settings.cfg" ]; then
@@ -138,7 +147,15 @@ case "$2" in
     gb|gbc) core=gambatte ;;
     gba) core=mgba ;;
     nes|Nintendo) core=fceumm ;;
-    snes) core=snes9x ;;
+    snes)
+        core=snes9x
+        # Gladiator II checks the HiROM header at 0xffda even for one-bank LoROMs.
+        if [ "$KNULLI_INPUT" = 1 ] && [ "$BAT44" != 1 ] && [ "$(stat -c %s "$1")" = 32768 ]; then
+            mkdir -p /tmp/cham-snes || exit 1
+            temp="/tmp/cham-snes/${1##*/}"
+            (cat "$1" && dd if=/dev/zero bs=32768 count=1 2>/dev/null) >"$temp" || exit 1
+            set -- "$temp" "$2"
+        fi ;;
     megadrive) if [ "$KNULLI_INPUT" = 1 ]; then core=genesisplusgx; else core=genesis_plus_gx; fi ;;
     psx) if [ "$ARK_INPUT" = 1 ]; then core=swanstation; else core=pcsx_rearmed; fi ;;
     *) exit 1 ;;
@@ -201,9 +218,11 @@ if [ "$CHAMELEON" = onion ] || [ "$CHAMELEON" = allium ]; then
         echo 6 >/sys/class/pwm/pwmchip0/pwm0/duty_cycle
         [ -p /dev/input/event0 ] || mkfifo /dev/input/event0
         cd "$SD" || exit 2
+        if [ "$CHAM_GL" = 1 ]; then enable_gpu; fi
         if [ "$profile" = onion ]; then
             export DEVICE_ID=283 SDL_AUDIODRIVER=dummy
             export LD_LIBRARY_PATH=$SD/miyoo/lib:$SD/miyoo/app/.tmp_update/lib:/usr/lib32:/lib:/usr/lib
+            if [ "$CHAM_GL" = 1 ]; then enable_gpu; fi
             for lib in mi_disp mi_panel mi_divp; do ln -sf /miyoo.so "/usr/lib32/lib$lib.so"; done
             mkdir -p /appconfigs /userdata /var/tmp BIOS Saves/CurrentProfile/saves Saves/CurrentProfile/states Saves/CurrentProfile/lists Saves/CurrentProfile/config
             ln -sfn "$SD/miyoo" /customer
@@ -218,20 +237,8 @@ if [ "$CHAMELEON" = onion ] || [ "$CHAMELEON" = allium ]; then
                 s/^core_info_savestate_bypass = .*/core_info_savestate_bypass = "true"/
                 s/^network_cmd_enable = .*/network_cmd_enable = "false"/' "$cfg"
             cd .tmp_update || exit 2
-            while true; do
-                rm -f cmd_to_run.sh /tmp/playing
-                ONION_SWITCH=1 LD_PRELOAD=/miyoo.so gameSwitcher || exit 1
-                [ -s cmd_to_run.sh ] || exit 0
-                script=$(cut -d '"' -f2 cmd_to_run.sh)
-                rom=$(cut -d '"' -f4 cmd_to_run.sh)
-                case "$script" in "$SD"/Emu/*/launch.sh) ;; *) exit 2 ;; esac
-                case "$rom" in "$SD"/Roms/*/*) ;; *) exit 2 ;; esac
-                key=$(basename "$(dirname "$script")")
-                printf '%s-%s\n' "$key" "$(basename "$rom")" >/tmp/playing
-                (export LD_PRELOAD=/miyoo.so; /bin/sh "$script" "$rom") >/tmp/game.log 2>&1
-                rm -f /tmp/playing
-                sleep .3
-            done
+            if [ "$CHAM_TREE" = 1 ]; then exec /bin/sh /checkpoint.sh /cham-snap/bin/dash /onion.sh; fi
+            exec /bin/sh /onion.sh
         fi
         for migration in .allium/migrations/0000-* .allium/migrations/0001-*; do
             if [ -e "$migration/run.sh" ] && [ ! -e "$migration/.done" ]; then
@@ -242,6 +249,9 @@ if [ "$CHAMELEON" = onion ] || [ "$CHAMELEON" = allium ]; then
         grep -q '^audio_driver =' "$cfg" || echo 'audio_driver = "audioio"' >>"$cfg"
         grep -q '^input_menu_toggle_gamepad_combo =' "$cfg" || echo 'input_menu_toggle_gamepad_combo = "4"' >>"$cfg"
         grep -q '^network_cmd_enable =' "$cfg" || echo 'network_cmd_enable = "false"' >>"$cfg"
+        if [ "$CHAM_TREE" = 1 ]; then
+            exec /bin/sh /checkpoint.sh /cham-snap/bin/dash -c 'while LD_PRELOAD=/miyoo.so .allium/bin/allium-launcher; do sleep .3; done'
+        fi
         while LD_PRELOAD=/miyoo.so .allium/bin/allium-launcher; do sleep .3; done
         exit 1
 fi
@@ -276,19 +286,21 @@ if [ "$CHAMELEON" = spruce ]; then
             cp /tmp/spruce.json "$cfg" && touch /root/.spruce-sdl
     fi
     rm -f /tmp/cmd_to_run.sh
+    if [ "$CHAM_TREE" = 1 ]; then exec /bin/sh /checkpoint.sh /usr/bin/bash "$SD/spruce/scripts/principal.sh"; fi
     exec /bin/sh "$SD/spruce/scripts/principal.sh"
 fi
 if [ -n "$CHAMELEON" ]; then
     SD=/mnt/SDCARD
     if [ "$CHAMELEON" = my282 ]; then
         : >/etc/ld.so.preload
-        export SDL_DYNAMIC_API=/sdl32.so LD_LIBRARY_PATH=/usr/lib32:/lib:/usr/lib
+        export SDL_DYNAMIC_API=/sdl32.so
         mkdir -p /sys/class/power_supply/usb
         ln -sfn /sys/class/power_supply/axp2202-usb/online /sys/class/power_supply/usb/online
         for i in 0 3; do [ -p /dev/input/event$i ] || mkfifo /dev/input/event$i; done
         cd "$SD/.system/my282/paks/MinUI.pak" || exit 2
         # Keep the image launch loop and omit the board clock, network and power commands.
         sed '/^reclock()/,/^keymon[.]elf/d; /^[[:space:]]*reclock$/d; /^shutdown$/d' ./launch.sh >./android.sh || exit 2
+        if [ "$CHAM_TREE" = 1 ]; then exec /bin/sh /checkpoint.sh /cham-snap/bin/dash ./android.sh; fi
         exec /bin/sh ./android.sh
     fi
     if [ "$CHAMELEON" = rgb30 ]; then

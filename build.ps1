@@ -20,6 +20,18 @@ $gpu=Get-Item out/system/gpu/check -ErrorAction SilentlyContinue
 if(!$gpu -or (Get-Item gpu.sh,offscreen.patch,eglcheck.c | Where-Object LastWriteTimeUtc -gt $gpu.LastWriteTimeUtc)){
     wsl bash gpu.sh
 }
+$gpu32=Get-Item out/system/gpu32/check -ErrorAction SilentlyContinue
+if(!$gpu32 -or (Get-Item gpu.sh,offscreen.patch,eglcheck.c | Where-Object LastWriteTimeUtc -gt $gpu32.LastWriteTimeUtc)){
+    wsl bash gpu.sh 32
+}
+$shim32=Get-Item out/system/gpu32/libvkshim.so -ErrorAction SilentlyContinue
+if(!$shim32 -or (Get-Item vulkan.sh,vulkan.patch,vulkan32.patch | Where-Object LastWriteTimeUtc -gt $shim32.LastWriteTimeUtc)){
+    wsl bash vulkan.sh 32
+}
+$snap32=Get-Item out/system/suspend32/dash -ErrorAction SilentlyContinue
+if(!$snap32 -or (Get-Item suspend.sh,suspend.patch,suspend32.patch,cross.py,waitgpu.c | Where-Object LastWriteTimeUtc -gt $snap32.LastWriteTimeUtc)){
+    wsl bash suspend.sh 32
+}
 if(!(Test-Path out/system/sdl3/libSDL3.so.0)){
     wsl bash sdl3.sh
 }
@@ -50,7 +62,7 @@ try {
     }
     wsl aarch64-linux-gnu-gcc -O2 waitgpu.c -o out/system/suspend/waitgpu
     Copy-Item checkpoint.sh out/system/
-    Copy-Item boot.sh out/system/
+    Copy-Item boot.sh,onion.sh out/system/
     Copy-Item profiles.txt out/system/
     Copy-Item ark.idx out/system/
     wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 sdl2.c -o out/system/sdl2.so -ldl

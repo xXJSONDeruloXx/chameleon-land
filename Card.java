@@ -76,8 +76,15 @@ class Card {
         }
     }
     static void cleanup(File file)throws IOException{
-        if(Files.isDirectory(file.toPath(),LinkOption.NOFOLLOW_LINKS))
-            for(File f:Objects.requireNonNull(file.listFiles()))cleanup(f);
+        if(Files.isDirectory(file.toPath(),LinkOption.NOFOLLOW_LINKS)){
+            // Guest programs can leave private directories without owner access.
+            if(!file.canRead())file.setReadable(true,true);
+            if(!file.canExecute())file.setExecutable(true,true);
+            if(!file.canWrite())file.setWritable(true,true);
+            File[] children=file.listFiles();
+            if(children==null)throw new IOException("Cannot read directory for removal: "+file.getName());
+            for(File f:children)cleanup(f);
+        }
         Files.deleteIfExists(file.toPath());
     }
     static void link(File path,File target)throws IOException{
