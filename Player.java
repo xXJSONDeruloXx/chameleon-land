@@ -180,6 +180,9 @@ public class Player extends Activity {
             Files.copy(in,dest.toPath(),StandardCopyOption.REPLACE_EXISTING);
             if(name.equals("check"))dest.setExecutable(true,true);
         }
+        if(!Overlay.supported(system))try(InputStream in=getAssets().open("sdl3/libSDL3.so.0")){
+            Files.copy(in,new File(driver,"libSDL3.so.0").toPath(),StandardCopyOption.REPLACE_EXISTING);
+        }
         Files.copy(loader.toPath(),new File(driver,"libvulkan.so.1").toPath(),StandardCopyOption.REPLACE_EXISTING);
         pb.command().addAll(6,Arrays.asList("-b","/dev/kgsl-3d0"));
         pb.environment().put("TRY_GPU","1");
@@ -187,14 +190,16 @@ public class Player extends Activity {
     volatile boolean saving;
     volatile ProcessBuilder checkpoint;
     static boolean portable(String model){
-        return Overlay.MINI.equals(model)||Overlay.FLIP.equals(model)||Overlay.NEXT.equals(model);
+        return Overlay.RGB.equals(model)||Overlay.MINI.equals(model)||Overlay.FLIP.equals(model)||Overlay.NEXT.equals(model);
     }
     static boolean canSave(String model){
-        return (!Overlay.supported(model)||portable(model))
+        return (!Overlay.supported(model)||portable(model)||Overlay.station(model))
             &&android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE)==4096;
     }
     static String identity(Shelf s,String id){
-        return "12/"+s.game(id)+"/"+s.pref.getBoolean(id+".saves",false);
+        String mode=Shelf.regular(new File(s.dir(id),"root/cham-snap/tree"))
+            ?"13/"+s.pref.getBoolean(s.machine(id)+".gpu",true)+"/":"12/";
+        return mode+s.game(id)+"/"+s.pref.getBoolean(id+".saves",false);
     }
     static boolean compatible(Shelf s,String id){
         File f=new File(s.dir(id),"root/cham-snap/ready");
@@ -242,7 +247,12 @@ public class Player extends Activity {
         try(InputStream in=getAssets().open("checkpoint.sh")){
             Files.copy(in,local("root/checkpoint.sh").toPath(),StandardCopyOption.REPLACE_EXISTING);
         }
-        if(!Overlay.supported(system)){
+        boolean tree=!restore||Shelf.regular(new File(dir,"tree"));
+        if(tree){
+            Files.write(new File(dir,"tree").toPath(),new byte[0]);
+            pb.environment().put("CHAM_TREE","1");
+            if(portable(system))pb.command().addAll(6,Arrays.asList("-b",local("root/usr/bin/bash").getPath()+":/bin/sh!"));
+        }else if(!Overlay.supported(system)){
             File shim=new File(dir,"bin/retroarch");
             Files.write(shim.toPath(),"#!/bin/sh\nexec /bin/sh /checkpoint.sh /usr/bin/retroarch \"$@\"\n".getBytes());
             shim.setExecutable(true,true);
@@ -278,12 +288,24 @@ public class Player extends Activity {
         checkpoint.environment().putAll(pb.environment());
         checkpoint.environment().put("PATH","/bin:/usr/bin");
     }
+    // DMTCP v4 records the actual peer count at the checkpoint barrier.
+    static boolean completeSession(File[] files)throws IOException{
+        byte[] header=new byte[132];
+        HashSet<Integer> pids=new HashSet<>();
+        for(File image:files){
+            try(DataInputStream in=new DataInputStream(new FileInputStream(image))){in.readFully(header);}
+            ByteBuffer data=ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
+            if(!new String(header,0,28).equals("DMTCP_CHECKPOINT_IMAGE_v4.0\n")
+                ||data.getInt(128)!=files.length||!pids.add(data.getInt(104)))return false;
+        }
+        return true;
+    }
     void saveDisk(){
         if(saving||checkpoint==null||closed)return;
         saving=true;
         suspended=false;
         pause();
-        toast("Saving program memory…");
+        toast("Saving session…");
         worker.execute(()->{
             File dir=local("root/cham-snap"),state=new File(dir,"state"),ready=new File(dir,"ready");
             File prior=new File(dir,"previous");
@@ -297,7 +319,7 @@ public class Player extends Activity {
                 java.lang.Process cmd=checkpoint.start();
                 if(!cmd.waitFor(30,TimeUnit.SECONDS)){cmd.destroyForcibly();throw new IOException("Checkpoint timed out");}
                 File[] files=state.listFiles(f->f.getName().endsWith(".dmtcp")&&Shelf.regular(f)&&f.length()>4096);
-                if(cmd.exitValue()!=0||files==null||files.length==0)throw new IOException("This program could not suspend");
+                if(cmd.exitValue()!=0||files==null||files.length==0||!completeSession(files))throw new IOException("Incomplete session. Try saving again.");
                 Files.createFile(new File(state,"complete").toPath());
                 File tmp=new File(dir,"ready.tmp");
                 Files.write(tmp.toPath(),identity(shelf,card).getBytes());
@@ -306,6 +328,7 @@ public class Player extends Activity {
                 main.post(()->{toast("Saved to system card");finish();});
                 Card.cleanup(prior);
             }catch(Exception e){
+                new File(dir,"freeze").delete();
                 if(moved)try{Card.cleanup(state);Files.move(prior.toPath(),state.toPath());}catch(IOException failure){ready.delete();}
                 toast(e.getMessage());saving=false;
             }
@@ -314,7 +337,7 @@ public class Player extends Activity {
     void boot(){
         try{
             message("Starting "+Overlay.title(system));
-            for(String asset:new String[]{"panel.so","boot.sh","sdl2.so","sdl32.so","miyoo.so","h700.so","rgb30.so","arkpath.so"})try(InputStream p=getAssets().open(asset)){
+            for(String asset:new String[]{"panel.so","boot.sh","sdl2.so","sdl32.so","miyoo.so","h700.so","mixer.so","rgb30.so","arkpath.so"})try(InputStream p=getAssets().open(asset)){
                 Files.copy(p,local("root/"+asset).toPath(),StandardCopyOption.REPLACE_EXISTING);
             }
             try(RandomAccessFile f=new RandomAccessFile(local("root/run/panel"),"rw")){
@@ -411,8 +434,9 @@ public class Player extends Activity {
             boolean restore=getIntent().getBooleanExtra("restore",false);
             if(getIntent().getBooleanExtra("discard",false))Card.cleanup(local("root/cham-snap"));
             if(!restore&&Shelf.regular(local("root/cham-snap/ready")))throw new IOException("Resume or discard this session from the workbench");
-            if(canSave(system)&&(restore||shelf.pref.getBoolean(unit+".disk",false)))prepareDisk(pb,restore);
-            else try{prepareGpu(pb);}catch(IOException e){android.util.Log.w("Card","Using software graphics",e);}
+            boolean disk=canSave(system)&&(restore||shelf.pref.getBoolean(unit+".disk",false));
+            if(!disk||!restore||Shelf.regular(local("root/cham-snap/tree")))try{prepareGpu(pb);}catch(IOException e){android.util.Log.w("Card","Using software graphics",e);}
+            if(disk)prepareDisk(pb,restore);
             guest=pb.directory(home).redirectErrorStream(true).redirectOutput(local("boot.log")).start();
             if(closed||isDestroyed()){guest.destroy();return;}
             main.post(()->{pause();draw();new Thread(this::audio,"SDL playback").start();});
@@ -486,13 +510,13 @@ public class Player extends Activity {
         panel.postOnAnimation(this::draw);
     }
     String rendererStatus(){
-        if(checkpoint!=null)return "Disk suspend  ·  Software";
+        String prefix=checkpoint==null?"":"Disk suspend  ·  ";
         File log=local("root/tmp/gpu.active");
         if(Shelf.regular(log)&&log.length()<512)try{
             String line=new String(Files.readAllBytes(log.toPath())).trim();
-            if(line.contains("zink")&&line.startsWith("GL renderer "))return "Adreno  ·  "+line.split(" ")[2];
+            if(line.contains("zink")&&line.startsWith("GL renderer "))return prefix+"Adreno  ·  "+line.split(" ")[2];
         }catch(IOException ignored){}
-        return "Software";
+        return prefix+"Software";
     }
     void controls(){
         if(dialog||guest==null||saving)return;

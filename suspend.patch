@@ -93,3 +93,14 @@ index b1936cd..567de6c 100644
 +      size = chunkSize;
 +      is_zero = 1;
 +    } else if (dmtcp_infiniband_enabled && dmtcp_infiniband_enabled()) {
+diff --git a/src/threadlist.cpp b/src/threadlist.cpp
+--- a/src/threadlist.cpp
++++ b/src/threadlist.cpp
+@@ -316,0 +317,7 @@
++#ifdef __aarch64__
++  // Supernova glibc 2.44 waits on joinstate even when Android lacks
++  // PR_GET_TID_ADDRESS. Let a successful kernel query override this.
++  auto libc = dmtcp::Util::glibcVersion();
++  if (libc.major == 2 && libc.minor == 44)
++    th->ctid = (pid_t*)((char*)pthread_self() + 0x428);
++#endif

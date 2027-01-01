@@ -5,6 +5,7 @@ void *mixer_open(unsigned card){return card?NULL:&android_mixer;}
 unsigned mixer_get_num_ctls(void *m){return 0;}
 void *mixer_get_ctl_by_name(void *m,const char *name){return NULL;}
 void mixer_close(void *m){}
+#ifndef MIXER_ONLY
 void glFinish(void){}
 void glViewport(int x,int y,int w,int h){}
 
@@ -36,3 +37,4 @@ void swap_core(volatile uint32_t *bus){
     __atomic_add_fetch(bus,1,__ATOMIC_RELEASE);
     width=height=0;
 }
+#endif

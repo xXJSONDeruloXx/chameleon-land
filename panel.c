@@ -7,6 +7,8 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <errno.h>
 #include <poll.h>
 #include "audio.h"
 int poll(struct pollfd *fds,nfds_t n,int timeout){
@@ -62,16 +64,36 @@ static int init(void){
 }
 static void *device;
 static int sample_rate;
+static void *direct;
 void *SDL_OpenAudioDeviceStream(unsigned id,const int *spec,void *cb,void *ctx){
     void *(*open_stream)(unsigned,const int*,void*,void*)=dlsym(RTLD_NEXT,"SDL_OpenAudioDeviceStream");
+    // AudioTrack consumes push-only PCM. No guest playback thread has to
+    // survive the checkpoint or own the stream lock at shutdown.
+    if(!cb&&getenv("CHAM_TREE")&&spec&&spec[0]==0x8010&&spec[1]==2){
+        void *(*create)(const int*,const int*)=dlsym(RTLD_NEXT,"SDL_CreateAudioStream");
+        if(create&&(direct=create(spec,spec))){
+            sample_rate=spec[2];
+            return direct;
+        }
+    }
     void *stream=open_stream(id,spec,cb,ctx);
     if(spec&&spec[0]==0x8010&&spec[1]==2){
         device=stream;sample_rate=spec[2];
     }
     return stream;
 }
+void SDL_DestroyAudioStream(void *stream){
+    void (*destroy)(void*)=dlsym(RTLD_NEXT,"SDL_DestroyAudioStream");
+    if(stream==direct)direct=NULL;
+    if(stream==device)device=NULL;
+    destroy(stream);
+}
 bool SDL_PutAudioStreamData(void *stream,const void *data,int len){
     bool (*put)(void*,const void*,int)=dlsym(RTLD_NEXT,"SDL_PutAudioStreamData");
+    if(stream&&stream==direct&&data){
+        publish_audio(bus,sample_rate,data,len,0);
+        return true;
+    }
     if(stream==device&&data)publish_audio(bus,sample_rate,data,len,0);
     return put(stream,data,len);
 }
@@ -99,6 +121,24 @@ bool SDL_PollEvent(void *event){
         }
     }
     return poll(event);
+}
+void *SDL_CreateRenderer(void *window,uintptr_t driver,unsigned flags){
+    void *(*create)(void*,uintptr_t,unsigned)=dlsym(RTLD_NEXT,"SDL_CreateRenderer");
+    if(!getenv("CHAM_GL")||!dlsym(RTLD_NEXT,"SDL_DestroySurface"))return create(window,driver,flags);
+    void *out=create(window,(uintptr_t)"opengles2",flags);
+    if(!out)return create(window,(uintptr_t)"software",flags);
+    void *gles=dlopen("libGLESv2.so.2",RTLD_LAZY);
+    const char *(*get)(unsigned)=gles?dlsym(gles,"glGetString"):NULL;
+    const char *name=get?get(0x1f01):NULL;
+    if(name){
+        int fd=open("/tmp/gpu.active",O_CREAT|O_TRUNC|O_WRONLY|O_NOFOLLOW,0600);
+        if(fd>=0){
+            dprintf(fd,"GL renderer %s %s\n",program_invocation_short_name,name);
+            close(fd);
+        }
+    }
+    if(gles)dlclose(gles);
+    return out;
 }
 bool SDL_RenderPresent(void *renderer){
     static bool (*present)(void *);

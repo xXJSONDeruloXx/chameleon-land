@@ -6,7 +6,27 @@ port=/cham-snap/port
 case "$1" in
     save)
         [ -s "$port" ] || exit 1
-        exec /cham-snap/bin/dmtcp_command -p "$(cat "$port")" -bc ;;
+        p=$(cat "$port")
+        if [ "$CHAM_TREE" = 1 ]; then
+            trap 'rm -f /cham-snap/freeze' EXIT
+            dmtcp_command -p "$p" -l >/cham-snap/clients 2>&1 || exit 1
+            grep -q 'WorkerState::RUNNING' /cham-snap/clients || exit 1
+            set --
+            for id in $(sed -n 's/.*\[\([0-9]*\):[0-9]*\]@.*/\1/p' /cham-snap/clients); do
+                marker=/cham-snap/vk-$id
+                if [ -f "$marker" ]; then
+                    [ "$(cat "$marker")" = R ] || exit 1
+                fi
+                set -- "$@" "$marker"
+            done
+            touch /cham-snap/freeze || exit 1
+            [ "$#" -gt 0 ] && /cham-snap/bin/waitgpu "$@" || exit 1
+        fi
+        dmtcp_command -p "$p" -bc || exit 1
+        if [ "$CHAM_TREE" = 1 ]; then
+            trap - EXIT
+        fi
+        exit 0 ;;
     restore)
         rm -f "$port"
         exec /cham-snap/bin/dmtcp_restart --new-coordinator --port-file "$port" /cham-snap/state/ckpt_*.dmtcp ;;

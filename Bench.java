@@ -299,7 +299,7 @@ public class Bench extends Activity {
         String model=shelf.model(id);
         List<String> options=new ArrayList<>(Arrays.asList("Name this handheld","Shell shape","Shell finish","Display bounds","Orientation","Use image defaults","Choose another handheld","Build another like this"));
         options.add("Adreno acceleration   /   "+(shelf.pref.getBoolean(id+".gpu",true)?"Auto":"Off"));
-        options.add("Disk suspend (beta)   /   "+(shelf.pref.getBoolean(id+".disk",false)?"On · software graphics":"Off"));
+        options.add("Disk suspend (beta)   /   "+(shelf.pref.getBoolean(id+".disk",false)?"On":"Off"));
         if(id.startsWith("unit:"))options.add("Remove handheld");
         menu("Device   /   "+Shelf.hardware(model),options,i->{
             if(i==8){
@@ -310,7 +310,7 @@ public class Bench extends Activity {
                 if(android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE)!=4096){toast("Disk suspend requires 4 KB memory pages");return;}
                 boolean on=!shelf.pref.getBoolean(id+".disk",false);
                 shelf.pref.edit().putBoolean(id+".disk",on).apply();
-                toast(on?"Experimental · Supernova, MinUI on Flip and Smart Pro, and NextUI. Save in game too.":"Disk suspend off");return;
+                toast(on?"Experimental on supported cards. Save in game too.":"Disk suspend off");return;
             }
             if(i==10){
                 new AlertDialog.Builder(this).setTitle("Remove "+shelf.label(id)+"?")
@@ -395,7 +395,7 @@ public class Bench extends Activity {
         if(Player.canSave(model)&&Shelf.regular(marker)){
             boolean matches=Player.compatible(shelf,id);
             AlertDialog.Builder choice=new AlertDialog.Builder(this).setTitle("Suspended session")
-                .setMessage(matches?"Resume the saved program or discard it and boot fresh?":"Reinsert the original games card and restore its save settings to resume.")
+                .setMessage(matches?"Resume the saved session or discard it and boot fresh?":"Use the original games card, save settings and acceleration setting to resume.")
                 .setNegativeButton("Cancel",null)
                 .setNeutralButton("Discard and boot",(d,i)->startActivity(play.putExtra("discard",true)));
             if(matches)choice.setPositiveButton("Resume",(d,i)->startActivity(play.putExtra("restore",true)));

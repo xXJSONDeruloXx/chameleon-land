@@ -157,7 +157,7 @@ static int next_timed(void *ev,int timeout){
 static const unsigned char *keyboard(int *n){inject();if(n)*n=512;return keys;}
 static int display(int id,int *m){int rc=mode(id,m);if(!rc){m[1]=640;m[2]=480;}return rc;}
 static void *create_window(const char *name,int x,int y,int w,int h,unsigned flags){
-    return window(name,x,y,w>0?w:640,h>0?h:480,flags&~0x1003U);
+    return window(name,x,y,w>0?w:640,h>0?h:480,flags&~(accelerated?0x1001U:0x1003U));
 }
 static void report_gpu(void){
     const char *(*get)(unsigned)=dlsym(RTLD_DEFAULT,"glGetString");
@@ -195,13 +195,16 @@ static void frame(void *r){
     pace();
     int w,h;
     if(bus&&!output(r,&w,&h)&&w>0&&h>0&&w<=1920&&h<=1080){
-        __atomic_add_fetch(bus+9,1,__ATOMIC_SEQ_CST);
+        static uint32_t staging[1920*1080];
         int full[4]={0,0,w,h};
-        if((spruce&&bus[20])||rock_game)memset((void*)(bus+1024),0,w*h*4);
-        int ok=readback(r,spruce||rock_game?full:NULL,0x16762004,(void*)(bus+1024),4*w);
+        if((spruce&&bus[20])||rock_game)memset(staging,0,w*h*4);
+        int ok=readback(r,spruce||rock_game?full:NULL,0x16762004,staging,4*w);
+        if(ok){present(r);return;}
+        __atomic_fetch_or(bus+9,1,__ATOMIC_SEQ_CST);
+        memcpy((void*)(bus+1024),staging,w*h*4);
         bus[5]=w;bus[6]=h;
         __atomic_add_fetch(bus+9,1,__ATOMIC_RELEASE);
-        if(!ok)__atomic_add_fetch(bus,1,__ATOMIC_RELEASE);
+        __atomic_add_fetch(bus,1,__ATOMIC_RELEASE);
     }
     present(r);
 }
@@ -229,8 +232,10 @@ int SDL_DYNAPI_entry(unsigned version,void **table,unsigned size){
     const char *platform=getenv("CHAMELEON");
     if(platform)frontend=!strcmp(platform,"h700")?2:!strcmp(platform,"my355")?3:(!strcmp(platform,"rgb30")||!strcmp(platform,"my282"))?4:1;
     if(frontend){setenv("SDL_VIDEODRIVER","dummy",1);setenv("SDL_AUDIODRIVER","dummy",1);}
-    if(getenv("CHAM_GL")&&(!strcmp(program_invocation_short_name,"retroarch")||!strcmp(program_invocation_short_name,"ra64.universal"))){
+    if(getenv("CHAM_GL")&&(!strcmp(program_invocation_short_name,"minui.elf")||!strcmp(program_invocation_short_name,"nextui.elf")||!strcmp(program_invocation_short_name,"minarch.elf")||!strcmp(program_invocation_short_name,"retroarch")||!strcmp(program_invocation_short_name,"ra64.universal"))){
         accelerated=1;
+        unsetenv("SDL_VIDEO_EGL_DRIVER");
+        unsetenv("SDL_VIDEO_GL_DRIVER");
         setenv("SDL_VIDEODRIVER","offscreen",1);
         setenv("SDL_RENDER_DRIVER","opengles2",1);
     }
@@ -268,6 +273,11 @@ int SDL_DYNAPI_entry(unsigned version,void **table,unsigned size){
     }
     table[260]=create_renderer;table[305]=frame;table[464]=display;table[470]=create_window;
     if(frontend==2&&size>=524*sizeof(void*)){
+        if(accelerated){
+            pixels=dlsym(RTLD_DEFAULT,"glReadPixels");
+            rock_swap=table[522];table[522]=rock_frame;
+            return 0;
+        }
         table[515]=software_context;table[516]=select_context;table[523]=close_context;
         blend=table[272];table[272]=compatible_blend;table[522]=swap_window;
     }

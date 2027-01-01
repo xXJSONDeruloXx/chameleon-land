@@ -14,10 +14,14 @@ fi
 export SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy SDL_RENDER_DRIVER=software
 export SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy
 export SDL_DYNAMIC_API=/sdl2.so
-rm -f /tmp/gpu.active
+[ "$RESTORE" = 1 ] || rm -f /tmp/gpu.active
 enable_gpu(){
     export MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink EGL_PLATFORM=surfaceless
-    export VK_DRIVER_FILES=/gpu/kgsl.json VK_ICD_FILENAMES=/gpu/kgsl.json
+    if [ -n "$DD_VKSHIM_DRIVER" ]; then
+        export VK_DRIVER_FILES=/gpu/snapshot.json VK_ICD_FILENAMES=/gpu/snapshot.json
+    else
+        export VK_DRIVER_FILES=/gpu/kgsl.json VK_ICD_FILENAMES=/gpu/kgsl.json
+    fi
     export LD_LIBRARY_PATH=/gpu:$LD_LIBRARY_PATH
     unset LIBGL_ALWAYS_SOFTWARE
 }
@@ -26,9 +30,29 @@ if [ "$TRY_GPU" = 1 ] && (enable_gpu; /gpu/check) >/tmp/renderer 2>/tmp/gpu.log;
     ln -sfn libGLESv1_CM.so.1 /gpu/libmali.so.1
     export CHAM_GL=1
     enable_gpu
+    if [ "$CHAM_TREE" = 1 ]; then
+        export DD_VKSHIM_DRIVER=/gpu/libvulkan_freedreno.so DD_VKSHIM_LOG=/tmp/vk.log
+        export ZINK_DESCRIPTORS=lazy ZINK_DEBUG=nobgc,noshobj,nopc,noopt
+        sed 's/libvulkan_freedreno.so/libvkshim.so/' /gpu/kgsl.json >/gpu/snapshot.json
+        export VK_DRIVER_FILES=/gpu/snapshot.json VK_ICD_FILENAMES=/gpu/snapshot.json
+    fi
+    if [ -z "$CHAMELEON" ]; then
+        export SDL_VIDEO_DRIVER=offscreen SDL_RENDER_DRIVER=opengles2
+    fi
     cat /tmp/renderer
 else
     echo Software >/tmp/renderer
+fi
+if [ "$CHAM_TREE" = 1 ]; then
+    rm -f /cham-snap/freeze /tmp/vk.log
+    if [ "$RESTORE" = 1 ]; then
+        case "$CHAMELEON" in
+            rocknix|knulli|arkos) : >/etc/ld.so.preload ;;
+            h700) if [ "$CHAM_GL" = 1 ]; then echo /mixer.so; else echo /h700.so; fi >>/etc/ld.so.preload ;;
+        esac
+        exec /bin/sh /checkpoint.sh restore
+    fi
+    rm -f /cham-snap/vk-*
 fi
 setup_sdl(){
     cat >/tmp/chameleon.cfg <<'CFG'
@@ -145,6 +169,14 @@ if [ "$ARK_INPUT" = 1 ]; then
 fi
 exec /usr/bin/retroarch -v -c /storage/.config/retroarch/retroarch.cfg --appendconfig /tmp/extra.cfg -L "/usr/lib/libretro/${core}_libretro.so" "$1" >/tmp/game.log 2>&1
 GAME
+    if [ "$CHAM_TREE" = 1 ]; then
+        if [ "$ARK_INPUT" = 1 ]; then
+            cd /usr/bin/emulationstation || exit 2
+            export LD_PRELOAD=/arkpath.so
+            exec /bin/sh /checkpoint.sh ./emulationstation --windowed --resolution 640 480 --no-splash
+        fi
+        exec /bin/sh /checkpoint.sh /usr/bin/emulationstation --windowed --resolution 640 480 --no-splash
+    fi
     if [ "$ARK_INPUT" = 1 ]; then
         cd /usr/bin/emulationstation || exit 2
         export LD_PRELOAD=/arkpath.so
@@ -261,15 +293,26 @@ if [ -n "$CHAMELEON" ]; then
     fi
     if [ "$CHAMELEON" = rgb30 ]; then
         SD=/storage/roms
+        if [ "$CHAM_TREE" = 1 ]; then export DMTCP_PLUGIN=/rgb30.so; fi
         # Both RGB30 executables list RGA but import no RGA symbols. SDL supplies video.
         ln -sfn /rgb30.so /usr/lib/librga.so.2
     fi
     if [ "$CHAMELEON" = h700 ]; then
-        echo /h700.so >>/etc/ld.so.preload
+        if [ "$CHAM_GL" = 1 ]; then echo /mixer.so; else echo /h700.so; fi >>/etc/ld.so.preload
         SD=/mnt/sdcard
         ln -sfn /mnt/sdcard /mnt/SDCARD
     fi
     cd "$SD/.system/$CHAMELEON/paks/MinUI.pak" || exit 2
+    if [ "$CHAMELEON" = h700 ] && [ "$CHAM_GL" = 1 ]; then
+        sed 's|^export LD_LIBRARY_PATH="|export LD_LIBRARY_PATH="/gpu:|' ./launch.sh >./android.sh || exit 1
+        if [ "$CHAM_TREE" = 1 ]; then
+            exec /bin/sh /checkpoint.sh /usr/bin/bash ./android.sh
+        fi
+        exec /bin/sh ./android.sh
+    fi
+    if [ "$CHAM_TREE" = 1 ]; then
+        exec /bin/sh /checkpoint.sh /usr/bin/bash ./launch.sh
+    fi
     if [ -n "$CHAM_SESSION" ]; then
         sed '/^EXEC_PATH=/i export PATH=/cham-snap/bin:$PATH' ./launch.sh >./session.sh || exit 1
         if [ "$RESTORE" = 1 ]; then
@@ -302,6 +345,11 @@ if [ -f "$RA_CONF" ] && [ ! -f /root/.chameleon-sdl ]; then
     setup_sdl && touch /root/.chameleon-sdl
 fi
 cd /
+if [ "$CHAM_TREE" = 1 ]; then
+    sed 's|/opt/muos/script/mux/launch.sh|/usr/bin/bash /cham-snap/launch.sh|' /opt/muos/script/mux/frontend.sh >/cham-snap/frontend.sh || exit 1
+    sed 's|RUN_CONTENT env PICKLES_SYSTEM="$ASSIGN" "$LAUNCH_EXEC"|PICKLES_SYSTEM="$ASSIGN" RUN_CONTENT /usr/bin/bash "$LAUNCH_EXEC"|' /opt/muos/script/mux/launch.sh >/cham-snap/launch.sh || exit 1
+    exec /bin/sh /checkpoint.sh /usr/bin/bash /cham-snap/frontend.sh launcher
+fi
 if [ -n "$CHAM_SESSION" ]; then
     export PATH=/cham-snap/bin:$PATH
     if [ "$RESTORE" = 1 ]; then

@@ -20,6 +20,13 @@ $gpu=Get-Item out/system/gpu/check -ErrorAction SilentlyContinue
 if(!$gpu -or (Get-Item gpu.sh,offscreen.patch,eglcheck.c | Where-Object LastWriteTimeUtc -gt $gpu.LastWriteTimeUtc)){
     wsl bash gpu.sh
 }
+if(!(Test-Path out/system/sdl3/libSDL3.so.0)){
+    wsl bash sdl3.sh
+}
+$shim=Get-Item out/system/gpu/libvkshim.so -ErrorAction SilentlyContinue
+if(!$shim -or (Get-Item vulkan.sh,vulkan.patch | Where-Object LastWriteTimeUtc -gt $shim.LastWriteTimeUtc)){
+    wsl bash vulkan.sh
+}
 if (!(Test-Path "$keys\release.jks")) {
     $secret=[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
     ConvertTo-SecureString $secret -AsPlainText -Force | ConvertFrom-SecureString | Set-Content "$keys\password"
@@ -34,12 +41,14 @@ try {
     if((Get-FileHash out/xz.jar).Hash -ne '95C63C1A55B22DD6453890A419CC1A640F790BBF7D8AE82DB1E30AEFEFB08888'){throw 'XZ digest mismatch'}
     & "$env:ANDROID_HOME/ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe" --target=aarch64-linux-android28 -O2 "-Wl,-z,max-page-size=16384" supervise.c -o out/lib/arm64-v8a/libsupervise.so
     wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 panel.c -o out/system/panel.so -ldl
+    wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 -DMIXER_ONLY h700.c -o out/system/mixer.so
     wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 h700.c -o out/system/h700.so
     wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 rgb30.c -o out/system/rgb30.so -ldl
     $snap=Get-Item out/system/suspend/mtcp_restart -ErrorAction SilentlyContinue
     if(!$snap -or (Get-Item suspend.sh,suspend.patch,cross.py | Where-Object LastWriteTimeUtc -gt $snap.LastWriteTimeUtc)){
         wsl bash suspend.sh
     }
+    wsl aarch64-linux-gnu-gcc -O2 waitgpu.c -o out/system/suspend/waitgpu
     Copy-Item checkpoint.sh out/system/
     Copy-Item boot.sh out/system/
     Copy-Item profiles.txt out/system/

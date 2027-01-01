@@ -1,0 +1,74 @@
+--- a/vkshim.c
++++ b/vkshim.c
+@@ -183,3 +183,3 @@
+ // process image, so after a restore an object can be put back at the address it had.
+-#define ARENA_SIZE (16ULL << 30)
++#define ARENA_SIZE (384ULL << 20)
+ #define BLOCK_ALIGN 64
+@@ -1238,3 +1238,12 @@
++static void signal_state(char state) {
++  char name[96];
++  snprintf(name,sizeof(name),"/cham-snap/vk-%d",(int)getpid());
++  int fd=open(name,O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0600);
++  if(fd>=0){if(write(fd,&state,1)!=1)shim_log("status write failed");close(fd);}
++}
++
+ static void *control_thread(void *arg) {
+   (void)arg;
++  int handled=0;
++  signal_state('R');
+   pthread_setname_np(pthread_self(), "vkshim-control");
+@@ -1244,2 +1253,6 @@
+     int req = __atomic_load_n(&ddsnap_vk_control.request, __ATOMIC_ACQUIRE);
++    int save = !access("/cham-snap/freeze",F_OK);
++    if (!save) handled=0;
++    if (save && !released && !handled) {req=1;handled=1;}
++    if (!save && released) req=3;
+     if (req == 1) {
+@@ -1252,2 +1265,3 @@
+       int r = checkpoint();
++      signal_state(r==0?'S':'F');
+       // -3: refused before the driver was let go, nothing changed; -1: failed after
+@@ -1273,2 +1287,3 @@
+       // After a failed rebuild the program's calls stay held: they would reach objects the driver does not have.
++      signal_state(r==0?'R':'F');
+       if (r == 0) gate_open();
+@@ -1622,3 +1637,4 @@
+   int lost = 0;  // allocations whose contents were not saved
+-  stage_open();
++  // Keep Vulkan bytes in the same atomic DMTCP generation as the CPU.
++  stage_fd = -1;
+   for (struct shim_rec *r = recs_head; r; r = r->next) {
+@@ -1702,2 +1718,20 @@
+     }
++  // Turnip leaves client-visible allocations mapped through KGSL. DMTCP
++  // must capture the bytes, not remap a stale device offset.
++  FILE *maps = fopen("/proc/self/maps","r");
++  if (!maps) lost++;
++  else {
++    char line[1024];
++    while (fgets(line,sizeof(line),maps)) {
++      unsigned long start,end;
++      char mode[5];
++      if (!strstr(line," /dev/kgsl-3d0") || sscanf(line,"%lx-%lx %4s",&start,&end,mode)!=3) continue;
++      size_t n=end-start;
++      void *buf=mmap(NULL,n,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
++      if(buf==MAP_FAILED){lost++;continue;}
++      if(mode[0]=='r') memcpy(buf,(void*)start,n);
++      if(mremap(buf,n,n,MREMAP_MAYMOVE|MREMAP_FIXED,(void*)start)==MAP_FAILED){munmap(buf,n);lost++;}
++    }
++    fclose(maps);
++  }
+   int nrec = 0;
+--- a/vkshim_gen.c
++++ b/vkshim_gen.c
+@@ -5828,2 +5828,9 @@
+   (void)a; (void)d; (void)s;
++  const VkPipelineRenderingCreateInfo *ri = s->pNext;
++  if (ri && ri->sType == VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO &&
++      !(s->flags & VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_OUTPUT_INTERFACE_BIT_EXT)) {
++    VkPipelineRenderingCreateInfo valid = { .sType=ri->sType, .pNext=ri->pNext, .viewMask=ri->viewMask };
++    d->pNext = dc_chain(a, &valid);
++    return;
++  }
+   d->pNext = dc_chain(a, s->pNext);
