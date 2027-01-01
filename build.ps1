@@ -6,7 +6,8 @@ $tools = Join-Path $env:ANDROID_HOME 'build-tools\36.0.0'
 $jar = Join-Path $env:ANDROID_HOME 'platforms\android-35\android.jar'
 $keys = Join-Path $env:LOCALAPPDATA 'ChameleonLandSigning'
 New-Item -Force -ItemType Directory $keys,out | Out-Null
-if(!(Test-Path out/lib/arm64-v8a/libproot.so)){wsl bash native.sh}
+$proot=Get-Item out/lib/arm64-v8a/libproot.so -ErrorAction SilentlyContinue
+if(!$proot -or (Get-Item native.sh).LastWriteTimeUtc -gt $proot.LastWriteTimeUtc){wsl bash native.sh}
 $driver='DD-Turnip-v1.8.0'
 New-Item -Force -ItemType Directory out/sources,out/system/licenses | Out-Null
 foreach($file in "$driver-source.tar.xz","$driver.zip"){
@@ -32,7 +33,8 @@ $snap32=Get-Item out/system/suspend32/dash -ErrorAction SilentlyContinue
 if(!$snap32 -or (Get-Item suspend.sh,suspend.patch,suspend32.patch,cross.py,waitgpu.c | Where-Object LastWriteTimeUtc -gt $snap32.LastWriteTimeUtc)){
     wsl bash suspend.sh 32
 }
-if(!(Test-Path out/system/sdl3/libSDL3.so.0)){
+$sdl3=Get-Item out/system/sdl3/libSDL3.so.0 -ErrorAction SilentlyContinue
+if(!$sdl3 -or (Get-Item sdl3.sh,sdl-clock.patch | Where-Object LastWriteTimeUtc -gt $sdl3.LastWriteTimeUtc)){
     wsl bash sdl3.sh
 }
 $shim=Get-Item out/system/gpu/libvkshim.so -ErrorAction SilentlyContinue
@@ -60,15 +62,19 @@ try {
     if(!$snap -or (Get-Item suspend.sh,suspend.patch,cross.py | Where-Object LastWriteTimeUtc -gt $snap.LastWriteTimeUtc)){
         wsl bash suspend.sh
     }
+    $large=Get-Item out/system/suspend16/mtcp_restart -ErrorAction SilentlyContinue
+    if(!$large -or (Get-Item suspend.sh,suspend.patch,cross.py,waitgpu.c | Where-Object LastWriteTimeUtc -gt $large.LastWriteTimeUtc)){
+        wsl bash suspend.sh 16k
+    }
     wsl aarch64-linux-gnu-gcc -O2 waitgpu.c -o out/system/suspend/waitgpu
     Copy-Item checkpoint.sh out/system/
     Copy-Item boot.sh,onion.sh out/system/
     Copy-Item profiles.txt out/system/
-    Copy-Item ark.idx out/system/
+    Copy-Item ark.idx,tools.idx out/system/
     wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 sdl2.c -o out/system/sdl2.so -ldl
     wsl aarch64-linux-gnu-gcc -shared -fPIC -O3 arkpath.c -o out/system/arkpath.so
     wsl bash armhf.sh
-    javac --release 11 -encoding UTF-8 -classpath "$jar;out/xz.jar" -d out/imageclasses Player.java Card.java Bench.java Deck.java HardwarePhotos.java Shelf.java Overlay.java RockDisk.java ArkDisk.java Onion.java PadEditor.java
+    javac --release 11 -encoding UTF-8 -classpath "$jar;out/xz.jar" -d out/imageclasses Player.java Card.java ToolsDisk.java RuntimeFiles.java Bench.java Deck.java HardwarePhotos.java Shelf.java Overlay.java RockDisk.java ArkDisk.java Onion.java PadEditor.java
     & "$tools\d8.bat" --release --min-api 28 --lib $jar --output out out/xz.jar (Get-ChildItem out/imageclasses -Recurse -Filter '*.class').FullName
     $flags=@()
     if($Debuggable){$flags+='--debug-mode'}

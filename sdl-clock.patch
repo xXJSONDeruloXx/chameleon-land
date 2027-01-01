@@ -1,0 +1,22 @@
+--- a/src/timer/unix/SDL_systimer.c
++++ b/src/timer/unix/SDL_systimer.c
+@@ -100,6 +100,19 @@
+         ticks = now.tv_sec;
+         ticks *= SDL_NS_PER_SECOND;
+         ticks += now.tv_nsec;
++        // A restored process can outlive the Android boot that started its timer.
++        static Uint64 last, bias;
++        Uint64 prev = __atomic_load_n(&last, __ATOMIC_RELAXED);
++        for (;;) {
++            Uint64 offset = __atomic_load_n(&bias, __ATOMIC_RELAXED);
++            if (prev > ticks + offset && prev - (ticks + offset) > SDL_NS_PER_SECOND) {
++                __atomic_compare_exchange_n(&bias, &offset, prev - ticks, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED);
++                continue;
++            }
++            Uint64 next = ticks + offset < prev ? prev : ticks + offset;
++            if (__atomic_compare_exchange_n(&last, &prev, next, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
++                return next;
++        }
+ #elif defined(SDL_PLATFORM_APPLE)
+         ticks = mach_absolute_time();
+ #else

@@ -218,6 +218,7 @@ int MI_AO_SetMute(int dev,int mute){muted=mute;return 0;}
 int MI_AO_ClearChnBuf(int dev,int ch){deadline=0;return 0;}
 int MI_AO_QueryChnStat(int dev,int ch,unsigned *stat){
     uint64_t now=now_ns();
+    if(deadline>now+1000000000ull)deadline=now;
     uint64_t queued=deadline>now?(deadline-now)*rate/1000000000ull:0;
     stat[0]=65536;
     stat[2]=queued>16384?65536:queued*4;
@@ -236,7 +237,7 @@ int MI_AO_SendFrame(int dev,int ch,Audio *frame,int timeout){
         }
     }
     uint64_t now=now_ns();
-    if(deadline<now)deadline=now;
+    if(deadline<now||deadline>now+1000000000ull)deadline=now;
     deadline+=frames*1000000000ull/rate;
     uint64_t limit=now+16384ull*1000000000/rate;
     if(deadline>limit)usleep((deadline-limit)/1000);

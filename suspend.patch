@@ -37,7 +37,7 @@ index cba2eb8..da38aa2 100644
 +  extern char _end, __executable_start;
 +  unsigned long originalEnd = (unsigned long)&_end -
 +      ((unsigned long)&__executable_start - 0x100000UL);
-+  mtcp_sys_munmap((void *)((originalEnd + 4095) & ~4095UL), 4096);
++  mtcp_sys_munmap((void *)((originalEnd + MTCP_PAGE_SIZE - 1) & ~(MTCP_PAGE_SIZE - 1UL)), MTCP_PAGE_SIZE);
 @@ -1333 +1339 @@ remapExistingAreasToReservedArea(RestoreInfo *rinfo,
 -    if (mtcp_strcmp(area.name, binary_name) == 0) {
 +    if (mtcp_strcmp(area.name, binary_name) == 0 || mtcp_strstr(area.name, "/cham-snap/bin/mtcp_restart") != NULL) {

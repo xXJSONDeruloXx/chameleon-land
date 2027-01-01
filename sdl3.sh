@@ -14,6 +14,7 @@ gzip -dc "$archive" >source.tar
 echo "cec4545496eeb4ce1368ff4e09acb2492b101938ebdfdbeac8a947cf45bb1b05  source.tar" | sha256sum -c -
 mkdir SDL3
 tar xf source.tar -C SDL3
+patch -d SDL3 -p1 < "$repo/sdl-clock.patch"
 cmake -S SDL3 -B sdlbuild -G Ninja \
     -DCMAKE_SYSTEM_NAME=Linux \
     -DCMAKE_SYSTEM_PROCESSOR=aarch64 \

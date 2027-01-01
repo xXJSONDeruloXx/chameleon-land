@@ -164,7 +164,8 @@ public class Player extends Activity {
         boolean arm32=Overlay.needs32(system);
         File loader=local(arm32?"root/usr/lib32/libvulkan.so.1":"root/usr/lib/libvulkan.so.1");
         if(arm32&&!loader.exists())return;
-        if(!loader.exists()||Overlay.needsMesa(system)){
+        if(Overlay.station(system)&&Shelf.regular(local("libvulkan.so.1")))loader=local("libvulkan.so.1");
+        else if(!loader.exists()||Overlay.needsMesa(system)){
             loader=null;
             for(String id:shelf.list(false)){
                 if(Overlay.supported(shelf.model(id)))continue;
@@ -216,14 +217,15 @@ public class Player extends Activity {
     static boolean portable(String model){
         return Overlay.RGB.equals(model)||Overlay.MINI.equals(model)||Overlay.FLIP.equals(model)||Overlay.NEXT.equals(model);
     }
+    static long pageSize(){return android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE);}
     static boolean canSave(String model){
         return (!Overlay.supported(model)||portable(model)||Overlay.needs32(model)||Overlay.SPRUCE.equals(model)||Overlay.station(model))
-            &&android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE)==4096;
+            &&(pageSize()==4096||(pageSize()==16384&&!Overlay.needs32(model)));
     }
     static String identity(Shelf s,String id){
         String mode=Shelf.regular(new File(s.dir(id),"root/cham-snap/tree"))
             ?"13/"+s.pref.getBoolean(s.machine(id)+".gpu",true)+"/":"12/";
-        return mode+s.game(id)+"/"+s.pref.getBoolean(id+".saves",false);
+        return (pageSize()==4096?"":pageSize()+"/")+mode+s.game(id)+"/"+s.pref.getBoolean(id+".saves",false);
     }
     static boolean compatible(Shelf s,String id){
         File f=new File(s.dir(id),"root/cham-snap/ready");
@@ -270,7 +272,7 @@ public class Player extends Activity {
         state.mkdirs();
         new File(dir,"bin").mkdirs();
         new File(dir,"lib/dmtcp").mkdirs();
-        String assets=Overlay.needs32(system)?"suspend32":"suspend";
+        String assets=Overlay.needs32(system)?"suspend32":pageSize()==16384?"suspend16":"suspend";
         for(String asset:getAssets().list(assets)){
             if(asset.startsWith("COPYING"))continue;
             File dest=new File(dir,(asset.endsWith(".so")?"lib/dmtcp/":"bin/")+asset);

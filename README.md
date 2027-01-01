@@ -1,6 +1,6 @@
 # chameleon-land
 
-Build a shelf of virtual handhelds on ARM64 Android. Flash an official muOS SD image, add a games card and run the firmware's own programs. Switch between system cards from the workbench. Android provides the kernel. The app runs selected ARM programs natively and adapts the hardware interfaces they use.
+Build a shelf of virtual handhelds on ARM64 Android. Choose a supported firmware image or archive, add a games card and run the firmware's own programs. Switch between system cards from the workbench. Android provides the kernel. The app runs selected ARM programs natively and adapts the hardware interfaces they use.
 
 | Workbench | Model picker |
 |---|---|
@@ -30,7 +30,13 @@ Insert SD2 before flashing to give new cards a default library. A system card wi
 | ArkOS | [RGB30 v2.0 02092025](https://github.com/christianhaitian/arkos/wiki) | Thor · EmulationStation, RetroArch and Gambatte |
 | Batocera | [44 RG35XX-H 20261116](https://batocera.org/download) | Nova · EmulationStation, RetroArch and Gambatte |
 
-The ZIP releases are SD file sets. Install a Supernova card first. Each ZIP installation copies Linux libraries and tools from that card, then runs the selected platform's original launch script and executables. It does not boot a stock TrimUI or Anbernic system. Allow 1.3 GB free per ZIP installation. Only the listed release files pass verification. **Firmware** also links to upstream projects and setup guides. Those listings include devices with no runtime support here.
+**Start with any supported firmware.** Choose its target and flash it straight onto an empty shelf. The app can reuse compatible Linux files already present. If any are missing, a prompt lists the extra downloads before you start, including when importing a local file.
+
+* The installer can extract the Linux tools from the official Supernova image (883 MB download, about 381 MiB retained).
+* ARM32 targets, ArkOS, Batocera and KNULLI can also extract Linux libraries from the official ROCKNIX image (1.46 GB download).
+* These are verified upstream downloads. The installer creates only the requested system card. Use **Cards → Linux runtime cache** to remove the cached files after flashing. Each newly flashed card keeps its own files. A later import may need the downloads again.
+
+The ZIP releases are SD file sets. Each uses the selected platform's original launch script and executables on the Android kernel. Allow 1.3 GB free per ZIP installation. Only the listed release files pass verification. **Firmware** also links to upstream projects and setup guides. Those listings include devices with no runtime support here.
 
 ![Supernova running on an Android handheld](docs/supernova.png)
 
@@ -47,7 +53,7 @@ Online flashing streams the release directly into the installer. Cancel discards
 
 ## Miyoo A30 and Mini
 
-Use an ARM64 Android device with native 32-bit ARM support. Flash Supernova, then flash ROCKNIX using 0.7.0 or newer. The installer copies the 32-bit Linux libraries from ROCKNIX. Choose **Cards → Flash image** and select **MinUI → Miyoo A30** or **Allium**. Allow 1.3 GB free for A30 or 2.2 GB for Allium. Attach a games card with a Game Boy ROM and turn the device on.
+Use an ARM64 Android device with native 32-bit ARM support. Choose **Cards → Flash image** and select **MinUI → Miyoo A30** or **Allium**. Allow 1.3 GB free for A30 or 2.2 GB for Allium. Attach a games card with a Game Boy ROM and turn the device on.
 
 | A30 Minarch | Allium launcher | Allium RetroArch |
 |---|---|---|
@@ -71,13 +77,13 @@ On Nova, GameSwitcher, the GB launch script, RetroArch and Gambatte matched the 
 
 ## ArkOS on Powkiddy RGB30
 
-Flash Supernova and ROCKNIX first. Choose **Cards → Flash a system card → ArkOS**. Use `ArkOS_RGB30_v2.0_02092025.img.xz` and allow 1.6 GB free. Insert SD2 with a Game Boy ROM before powering on. Press A to open Game Boy, A to launch and Back to open RetroArch. Shared states live under `States/ArkOS`.
+Choose **Cards → Flash a system card → ArkOS**. Use `ArkOS_RGB30_v2.0_02092025.img.xz` and allow 1.6 GB free. Insert SD2 with a Game Boy ROM before powering on. Press A to open Game Boy, A to launch and Back to open RetroArch. Shared states live under `States/ArkOS`.
 
 On AYN Thor, the original EmulationStation showed the Sagabox theme and found the same Spark Garden ROM used on Supernova. The image’s RetroArch loaded Gambatte. A move changed the screen and loading slot 0 restored a byte-identical screenshot. The host supplies ROCKNIX software graphics and a launch script. A compatibility library selects EmulationStation’s own executable path fallback under PRoot. Board settings, system updates, other launch scripts and the full emulator selection are unavailable.
 
 ## Batocera 44 on RG35XX-H
 
-Flash Supernova and ROCKNIX first. Choose **Cards → Flash a system card → Batocera** and allow 4 GB free. Use **Flash online** or select `batocera-h700-anbernic-rg35xx-h-44-20261116.img.gz`. Insert a games card with a Game Boy ROM and power on. The host connects the original Carbon menu to the image's RetroArch and six cores. Only Game Boy gameplay was tested. Shared states live under `States/Batocera`. The same graphics and hardware limits as KNULLI apply.
+Choose **Cards → Flash a system card → Batocera** and allow 4 GB free. Use **Flash online** or select `batocera-h700-anbernic-rg35xx-h-44-20261116.img.gz`. Insert a games card with a Game Boy ROM and power on. The host connects the original Carbon menu to the image's RetroArch and six cores. Shared states live under `States/Batocera`. The same graphics and hardware limits as KNULLI apply.
 
 | ArkOS on AYN Thor | Batocera on Retroid Pocket Nova |
 |---|---|
@@ -87,7 +93,7 @@ The Nova flashed Batocera online. The Thor imported ArkOS from local storage twi
 
 ## KNULLI on RG35XX-H
 
-Flash Supernova and ROCKNIX first. Download all three RG35XX-H Gladiator II archive parts to one folder and extract the first part with 7-Zip. Select the resulting `.img.gz` in **Cards → Flash image → KNULLI** with 4 GB free. Attach a games card before powering on.
+Download all three RG35XX-H Gladiator II archive parts to one folder and extract the first part with 7-Zip. Select the resulting `.img.gz` in **Cards → Flash image → KNULLI** with 4 GB free. Attach a games card before powering on.
 
 ![KNULLI EmulationStation on Pocket Nova](docs/knulli.png)
 
@@ -95,7 +101,7 @@ The host extracts the image's EmulationStation, theme, RetroArch and selected co
 
 ## Trying ROCKNIX
 
-1. Install a Supernova card for its SquashFS extraction tool. Choose **Cards → Flash a system card → ROCKNIX** and download the original RK3566 Generic image. Allow 3.2 GB free after downloading.
+1. Choose **Cards → Flash a system card → ROCKNIX** and download the original RK3566 Generic image. Allow 3.2 GB free after downloading.
 2. Choose the compressed image. The importer verifies the release checksum, reads the FAT partition and extracts selected programs, libraries, cores and theme files from SYSTEM. The installed card took about 700 MB on Pocket FIT Elite.
 3. Attach a games card or power on and add a Game Boy ROM. Press A to open Game Boy and A again to play. Back opens the RetroArch quick menu. Shared saves and states live in `States/ROCKNIX`.
 
@@ -105,7 +111,7 @@ This profile runs the image’s ARM64 EmulationStation at 640 × 480 with option
 
 ## Trying spruceOS
 
-1. With a Supernova card installed, open **Firmware → Choose a handheld → Miyoo Flip → Flash a system card → spruceOS**. Download the full `spruceV4.7.0.7z` archive. Keep 4.1 GB free after downloading it.
+1. Open **Firmware → Choose a handheld → Miyoo Flip → Flash a system card → spruceOS**. Download the full `spruceV4.7.0.7z` archive. Keep 4.1 GB free after downloading it.
 2. Choose the 7z file. The importer checks its SHA-256 and uses the installed Linux 7-Zip tool to extract the Flip runtime, PyUI, themes, scripts, RetroArch and a selection of emulator folders and ARM64 cores. Installation uses about 1.1 GB after removing the temporary copy.
 3. Insert your games card with **Games + saves**. Open **Games → GB** in PyUI. Android Back opens RetroArch's RGUI Quick Menu in Game Boy gameplay. Use **Save State** or **Load State**, or press B and choose **Quit RetroArch** to return to PyUI.
 
@@ -136,7 +142,7 @@ The adapter starts `spruce/scripts/principal.sh` with the Flip profile. Its own 
 ## Playing something
 
 - Hold the screen and import a Game Boy or Game Boy Color ROM. Find it under Explore. For a free test, run `python spark.py` to build the included original homebrew source, then transfer `out/Spark Garden.gb`. Move with the D-pad to collect stars.
-- Open Applications → PortMaster, let the catalogue sync, open Ready to Run Ports, and choose 2048. Exit PortMaster and launch it from Explore → Ports. Press Start. Back opens the RetroArch quick menu. To return, use B at the quick menu and choose Quit. ZIP import queues a trusted package in PortMaster's autoinstall folder. Both the live catalogue and [ZIP autoinstall with disk resume](docs/testing-14.md#portmaster-on-supernova) have been exercised with 2048.
+- Open Applications → PortMaster, let the catalogue sync, open Ready to Run Ports, and choose 2048. Exit PortMaster and launch it from Explore → Ports. Press Start. Back opens the RetroArch quick menu. To return, use B at the quick menu and choose Quit. ZIP import queues a trusted package in PortMaster's autoinstall folder. Both the live catalogue and [ZIP autoinstall with disk resume](docs/testing-14.md#portmaster-on-supernova) have been exercised with 2048. [Cave Story and Dinothawr](docs/testing-15.md#portmaster-on-muos) also passed ZIP autoinstall, gameplay input and accelerated disk resume.
 - Pickles quicksave and quickload use muOS's control pipe. Close the Pickles menu before using them. Live suspend stops the guest process group. Android can reclaim background processes, so save before leaving.
 
 | Applications | PortMaster | RetroArch |
@@ -155,7 +161,9 @@ Tap the handheld picture to change **Adreno acceleration**. Auto probes a real o
 
 **Pause in memory** stops the running process group. Android may reclaim it. For a disk checkpoint, enable **Disk suspend (beta)** on the handheld before powering on. Check the [ARM32](docs/testing-14.md) and [ARM64](docs/testing-13.md) results before enabling it. Hold the screen or press L1 + R1 and choose **Suspend to disk and exit**. There is also a **Save & exit** notification action. Power on that card and choose **Resume** with the same SD2, save settings and acceleration setting. Resume keeps the slot until you replace it or choose **Discard and boot**. New accelerated checkpoints wait for GPU reconstruction before showing the saved image. If graphics fail to resume, the checkpoint stays available for another attempt.
 
-Disk mode requires 4 KiB memory pages. On supported Adreno devices, leave acceleration on **Auto**. The controls panel reports the guest renderer. A successful probe alone does not guarantee a GPU renderer in every program.
+[Reboot tests across ten firmware families](docs/testing-15.md) cover in-game checkpoints with Adreno acceleration. Make a fresh checkpoint after upgrading to 0.15 for the timer fixes.
+
+Disk mode selects a matching 4 KiB or 16 KiB ARM64 checkpoint runtime. The 16 KiB path is experimental and has only passed build and alignment checks. Imported binaries must support the host page size. ARM32 disk mode requires 4 KiB pages. On supported Adreno devices, leave acceleration on **Auto**. The controls panel reports the guest renderer. A successful probe alone does not guarantee a GPU renderer in every program.
 
 New sessions wrap the firmware launcher and its tracked descendants. [DMTCP](https://github.com/dmtcp/dmtcp/tree/5163a3d15e75b63341eba2e613434f455364ce8a) saves their memory and threads together. A patched [DroidDeck Vulkan shim](https://github.com/Droid-Deck/DroidDeck/tree/6f77218de3b4ce67a74b8811eddc90b915aa0500/tools/snapshot/vkshim) records Vulkan resources, releases the driver before checkpointing and rebuilds GPU objects on resume. The host uses an offscreen build of SDL 3.4.22 for accelerated Supernova programs.
 
@@ -240,7 +248,7 @@ Batocera 44 stores the system and cores in separate SquashFS files. The extracte
 
 Use PowerShell 7 on Windows, JDK 25, Android platform 35, build tools 36.0.0 and NDK 27.3.13750724 under ANDROID_HOME. Install WSL Ubuntu with git, curl, patch, make, build-essential, gcc-aarch64-linux-gnu and the same Linux NDK under ~/android-sdk/ndk or set NDK in WSL.
 
-The offscreen SDL3 build uses CMake and Ninja. The Vulkan shim build uses Git, Python 3 and the pinned Vulkan headers. The GPU build additionally uses GitHub CLI on Windows and Meson, Ninja, pkg-config, wayland-scanner, g++-aarch64-linux-gnu, Python Mako, PyYAML, packaging, bison and flex in WSL Ubuntu. Use a recent Meson on the WSL PATH. Install `g++-arm-linux-gnueabihf` as well for the ARM32 build. `gpu.sh` prepares Ubuntu Noble arm64 and armhf sysroots or accepts `CHAM_SYSROOT` and `CHAM_SYSROOT32` respectively in WSL. `suspend.sh` cross-compiles the pinned DMTCP sources for 4 KiB pages. Delete the generated GPU check or mtcp_restart binary to force its dependency build.
+The offscreen SDL3 build uses CMake and Ninja. The Vulkan shim build uses Git, Python 3 and the pinned Vulkan headers. The GPU build additionally uses GitHub CLI on Windows and Meson, Ninja, pkg-config, wayland-scanner, g++-aarch64-linux-gnu, Python Mako, PyYAML, packaging, bison and flex in WSL Ubuntu. Use a recent Meson on the WSL PATH. Install `g++-arm-linux-gnueabihf` as well for the ARM32 build. `gpu.sh` prepares Ubuntu Noble arm64 and armhf sysroots or accepts `CHAM_SYSROOT` and `CHAM_SYSROOT32` respectively in WSL. `suspend.sh` cross-compiles the pinned DMTCP sources for 4 KiB and 16 KiB pages. Run `python tests/pages.py out/chameleon-land.apk` to check the packaged ELF segments. Rebuild the sparse tools index with `Check uncompressed-RG35XX-H.img tools.idx index` using the pinned Supernova image and the classes Card, ToolsDisk and Check on the XZ classpath. Delete the generated GPU check or mtcp_restart binary to force its dependency build.
 
 Run `./build.ps1`. First build fetches the [DroidDeck PRoot build scripts](https://github.com/Droid-Deck/DroidDeck/tree/eabcfc7b74e34b364050c6449a3e233d9eb1b774/tools/proot) and verified upstream sources. To use the release source supplement, extract it into out/sources before building. The APK is signed with your local key under %LOCALAPPDATA%/ChameleonLandSigning. Keep this private. The optional -Debuggable flag is for local run-as tests.
 

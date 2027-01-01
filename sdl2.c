@@ -89,7 +89,8 @@ static void *stream_audio(void *arg){
         unlock_audio();
         struct timespec now;
         clock_gettime(CLOCK_MONOTONIC,&now);
-        if((now.tv_sec-deadline.tv_sec)*1000000000LL+now.tv_nsec-deadline.tv_nsec>50000000)deadline=now;
+        int64_t late=((int64_t)now.tv_sec-deadline.tv_sec)*1000000000LL+now.tv_nsec-deadline.tv_nsec;
+        if(late>50000000||late<0)deadline=now;
         deadline.tv_nsec+=audio.samples*1000000000LL/audio.freq;
         deadline.tv_sec+=deadline.tv_nsec/1000000000;
         deadline.tv_nsec%=1000000000;

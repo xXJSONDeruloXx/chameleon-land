@@ -99,9 +99,8 @@ final class Overlay {
             if(slot.getUsableSpace()<required)throw new IOException("Allow "+(required/1e9)+" GB free");
             File mesa=null;
             if(needsMesa(model)){
-                Shelf shelf=new Shelf(context);
-                for(String id:shelf.list(false))if(ROCK.equals(shelf.model(id)))mesa=new File(shelf.dir(id),"root");
-                if(mesa==null)throw new IOException("Install ROCKNIX first for its Mesa graphics libraries");
+                mesa=new RuntimeFiles(new Shelf(context)).find(true,false);
+                if(mesa==null)throw new IOException("Graphics libraries unavailable. Retry the import.");
             }
             File payload=new File(slot,"SYSTEM"),root=new File(slot,"root");
             if(ark){
@@ -112,7 +111,7 @@ final class Overlay {
                 }
                 for(String path:new String[]{"usr/bin/emulationstation/emulationstation","opt/retroarch/bin/retroarch","home/ark/.config/retroarch/cores/gambatte_libretro.so","tempthemes/es-theme-sagabox/theme.xml"})
                     if(!Shelf.regular(new File(root,path)))throw new IOException("Missing "+path);
-            }else extractStation(context,source,slot,model,base,status,payload,root,knulli,bat);
+            }else extractStation(context,source,slot,model,base,status,payload,root,knulli,bat,false);
             if(needsMesa(model)){
                 status.accept("Installing the software graphics driver");
                 File compat=new File(root,"compat");
@@ -133,12 +132,13 @@ final class Overlay {
             for(String p:"dev/shm dev/input root sys tmp run proc mnt var/log storage/.config storage/.cache".split(" "))new File(root,p).mkdirs();
             for(String p:new String[]{"saves","savestates"})new File(root,medium(model)+"/"+p).mkdirs();
             for(String[] dirs:LIBRARIES)new File(root,medium(model)+"/"+romPath(model,dirs)).mkdirs();
+            Files.copy(new File(base,"usr/lib/libvulkan.so.1").toPath(),new File(slot,"libvulkan.so.1").toPath());
             new File(slot,"overlay").createNewFile();
             return;
         }
         installArchive(context,source,slot,model,base,status);
     }
-    static void extractStation(android.content.Context context,InputStream source,File slot,String model,File base,Consumer<String> status,File payload,File root,boolean knulli,boolean bat)throws Exception{
+    static void extractStation(android.content.Context context,InputStream source,File slot,String model,File base,Consumer<String> status,File payload,File root,boolean knulli,boolean bat,boolean libraries)throws Exception{
             RockDisk.extract(source,payload,status,BAT.equals(model)?RockDisk.Layout.BAT44:knulli?RockDisk.Layout.GLADIATOR:RockDisk.Layout.ROCK);
             if(!root.mkdir())throw new IOException("Could not prepare system card");
             status.accept("Extracting "+title(model)+" programs and themes");
@@ -155,6 +155,12 @@ final class Overlay {
             if(!knulli&&arm32())pb.command().add("usr/lib32/*.so*");
             for(String tool:"bash sh busybox cat mkdir ln ls chmod grep cp rm awk sed dirname basename touch env find tr cut head tail sort sync".split(" "))pb.command().add("usr/bin/"+tool);
             for(String core:"gambatte mgba fceumm snes9x genesis_plus_gx pcsx_rearmed".split(" "))pb.command().add("usr/lib/libretro/"+core+"_libretro.*");
+            if(libraries){
+                List<String> cmd=pb.command();
+                cmd.subList(cmd.indexOf("/SYSTEM")+1,cmd.size()).clear();
+                Collections.addAll(cmd,"usr/lib/*.so*","usr/lib/dri","usr/share/glvnd","usr/share/drirc.d");
+                if(arm32())cmd.add("usr/lib32/*.so*");
+            }
             Map<String,String> env=pb.environment();env.clear();
             env.put("PROOT_LOADER",lib+"libproot-loader.so");env.put("PROOT_TMP_DIR",context.getCacheDir().getPath());
             env.put("PATH","/bin:/usr/bin");env.put("HOME","/root");env.put("LANG","C.UTF-8");
@@ -165,6 +171,7 @@ final class Overlay {
             }
             int result=unpack.waitFor();
             if(result!=0&&result!=2)throw new IOException("Extraction failed ("+result+") "+last);
+            if(libraries){Files.delete(payload.toPath());return;}
             if(bat){
                 status.accept("Installing Batocera cores");
                 Files.delete(payload.toPath());
@@ -212,16 +219,9 @@ final class Overlay {
         File root=new File(slot,"root");
         if(needs32(model)){
             if(!arm32())throw new IOException("This handheld requires native 32-bit ARM support");
-            Shelf shelf=new Shelf(context);
-            File libs=null;
-            for(String id:shelf.list(false))if(ROCK.equals(shelf.model(id))||needs32(shelf.model(id))){
-                File folder=new File(shelf.dir(id),"root/usr/lib32");
-                if(Shelf.regular(new File(folder,"ld-linux-armhf.so.3"))){
-                    libs=folder;
-                    if(ROCK.equals(shelf.model(id)))break;
-                }
-            }
-            if(libs==null)throw new IOException("Flash a ROCKNIX card with ARM32 libraries first");
+            File runtime=new RuntimeFiles(new Shelf(context)).find(true,true);
+            if(runtime==null)throw new IOException("ARM32 libraries unavailable. Retry the import.");
+            File libs=new File(runtime,"usr/lib32");
             status.accept("Copying ARM32 libraries");
             cloneTree(libs,new File(root,"usr/lib32"));
             executable(new File(root,"usr/lib32"));

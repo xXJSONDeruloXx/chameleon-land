@@ -26,33 +26,41 @@ class Card {
         if(!valid)throw new IOException("Select the original Supernova Full R2 .img.xz for the chosen device");
     }
     void install(InputStream source,File parent)throws Exception{
+        install(source,parent,null);
+    }
+    void install(InputStream source,File parent,BitSet needed)throws Exception{
+        boolean runtime=needed!=null;
         File img=new File(parent,"card.tmp"),dest=new File(parent,"root"),stage=new File(parent,"install");
         if(dest.exists())throw new IOException("System already installed");
         if(stage.exists())throw new IOException("Incomplete install. Remove staging files and retry.");
-        if(parent.getUsableSpace()<8200000000L)throw new IOException("Allow 8.2 GB of free internal storage during install.");
+        if(runtime&&parent.getUsableSpace()<1400000000L)throw new IOException("Allow 1.4 GB to prepare Linux tools");
+        if(!runtime&&parent.getUsableSpace()<8200000000L)throw new IOException("Allow 8.2 GB of free internal storage during install.");
         try{
             MessageDigest md=MessageDigest.getInstance("SHA-256");
             try(InputStream digest=new DigestInputStream(new BufferedInputStream(source,262144),md);
-                InputStream xz=new XZInputStream(digest,75000);OutputStream out=new FileOutputStream(img)){
-                long total=0;byte[] buf=new byte[524288];int n;
-                while((n=xz.read(buf))!=-1){
-                    total+=n;require(total<=LENGTH);out.write(buf,0,n);
+                DataInputStream xz=new DataInputStream(new XZInputStream(digest,75000));RandomAccessFile out=new RandomAccessFile(img,"rw")){
+                long total=0;byte[] buf=new byte[runtime?ToolsDisk.CHUNK:524288];
+                out.setLength(0);
+                while(total<LENGTH){
+                    int n=(int)Math.min(LENGTH-total,buf.length);
+                    xz.readFully(buf,0,n);
+                    if(!runtime||needed.get((int)(total/ToolsDisk.CHUNK))){
+                        if(runtime)out.seek(total);
+                        out.write(buf,0,n);
+                    }
+                    total+=n;
                     if(total%(32<<20)==0)status.accept("Unpacking SD image   "+total*100/LENGTH+"%");
                 }
-                require(total==LENGTH);
+                require(xz.read()==-1);
             }
             StringBuilder hex=new StringBuilder();
             for(byte b:md.digest())hex.append(String.format(Locale.ROOT,"%02x",b&255));
             require(hex.toString().equals(digest));
-            try(RandomAccessFile f=new RandomAccessFile(img,"r")){
-                disk=f;
-                ByteBuffer header=at(512,128);
-                require(header.getLong(0)==0x5452415020494645L);
-                base=512*at(header.getLong(72)*512+4L*header.getInt(84),64).getLong(32);
-                ByteBuffer sb=at(base+1024,256);
-                require(sb.getShort(56)==(short)0xef53&&sb.getInt(24)==2&&sb.getShort(88)==256);
-                group=sb.getInt(40);
-                node(2,stage);
+            extractRoot(img,stage);
+            if(runtime){
+                for(String dir:"dev proc tmp root etc".split(" "))new File(stage,dir).mkdirs();
+                Files.move(stage.toPath(),dest.toPath(),StandardCopyOption.ATOMIC_MOVE);
+                return;
             }
             status.accept("Setting up the storage partition");
             File mmc=new File(stage,"mnt/mmc");
@@ -120,6 +128,18 @@ class Card {
                 if(length>32768)continue;
                 for(int j=0;j<length&&first+j<blocks.length;j++)blocks[first+j]=e.getInt(off+8)+j;
             }
+        }
+    }
+    void extractRoot(File img,File stage)throws IOException{
+        try(RandomAccessFile f=new RandomAccessFile(img,"r")){
+            disk=f;
+            ByteBuffer header=at(512,128);
+            require(header.getLong(0)==0x5452415020494645L);
+            base=512*at(header.getLong(72)*512+4L*header.getInt(84),64).getLong(32);
+            ByteBuffer sb=at(base+1024,256);
+            require(sb.getShort(56)==(short)0xef53&&sb.getInt(24)==2&&sb.getShort(88)==256);
+            group=sb.getInt(40);
+            node(2,stage);
         }
     }
     boolean include(File path){return true;}

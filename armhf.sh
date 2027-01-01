@@ -13,7 +13,7 @@ echo "$PROOT_SHA256  out/sources/proot.tar.gz" | sha256sum -c -
 tar -xzf out/sources/proot.tar.gz -C "$base/proot" --strip-components=1
 src="$base/proot/src"
 "$tools/armv7a-linux-androideabi26-clang" -I"$src" -O2 -fPIC -ffreestanding -fno-stack-protector -static -nostdlib \
-    -Wl,--build-id=none,-Ttext=0x20000000,--rosegment,-z,noexecstack -Wno-inline-asm \
+    -Wl,--build-id=none,-Ttext=0x20000000,--rosegment,-z,noexecstack,-z,max-page-size=16384 -Wno-inline-asm \
     "$src/loader/loader.c" "$src/loader/assembly.S" -o out/lib/arm64-v8a/libproot-loader32.so
 headers(){
     local file="$base/$1"

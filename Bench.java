@@ -266,6 +266,12 @@ public class Bench extends Activity {
             tiles.add(tile);
         }
         grid(tiles,226);
+        File cache=new RuntimeFiles(shelf).cache;
+        if(Shelf.folder(cache))entry(body,"Linux runtime cache","Clear downloaded tools and libraries",MINT,()->
+            new AlertDialog.Builder(this).setTitle("Clear runtime cache?")
+                .setMessage("Installed cards have their own files. Future imports may download the libraries again.")
+                .setPositiveButton("Clear",(d,i)->task("Clearing cache",()->Card.cleanup(cache)))
+                .setNegativeButton("Cancel",null).show());
         section("Games & saves","New card",this::newGames);
         for(String data:shelf.list(true)){
             String owner=shelf.slotOwner();
@@ -307,7 +313,7 @@ public class Bench extends Activity {
                 toast("Graphics preference updated for the next launch");return;
             }
             if(i==9){
-                if(android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE)!=4096){toast("Disk suspend requires 4 KB memory pages");return;}
+                if(Player.pageSize()!=4096&&Player.pageSize()!=16384){toast("Disk suspend requires 4 or 16 KiB pages");return;}
                 boolean on=!shelf.pref.getBoolean(id+".disk",false);
                 shelf.pref.edit().putBoolean(id+".disk",on).apply();
                 toast(on?"Experimental on supported cards. Save in game too.":"Disk suspend off");return;
@@ -555,21 +561,6 @@ public class Bench extends Activity {
             if(Overlay.needs32(name)&&!Overlay.arm32()){
                 new AlertDialog.Builder(this).setTitle(name).setMessage("This Android device does not advertise native ARM32 support. The selected firmware requires it.").setPositiveButton("Close",null).show();return;
             }
-            if(base()==null){
-                new AlertDialog.Builder(this).setTitle("Prepare Linux libraries").setMessage("Flash a Supernova card first. Its tools and libraries are needed to install "+Overlay.title(name)+". Your current cards will stay on the shelf.")
-                    .setPositiveButton("Choose muOS image",(d,i)->flashMu()).setNegativeButton("Cancel",null).show();return;
-            }
-            if(Overlay.needsMesa(name)||Overlay.needs32(name)){
-                boolean want32=Overlay.needs32(name),ready=false;
-                for(String id:shelf.list(false)){
-                    String system=shelf.model(id);
-                    if(want32?(Overlay.ROCK.equals(system)||Overlay.needs32(system))&&Shelf.regular(new File(shelf.dir(id),"root/usr/lib32/ld-linux-armhf.so.3")):Overlay.ROCK.equals(system)){ready=true;break;}
-                }
-                if(!ready){
-                    new AlertDialog.Builder(this).setTitle("Prepare ROCKNIX").setMessage(Overlay.title(name)+" needs "+(want32?"32-bit libraries from a ROCKNIX card flashed with version 0.7.0 or later.":"software graphics libraries from ROCKNIX.")+" Flash ROCKNIX first, then return to this image.")
-                        .setPositiveButton("Flash ROCKNIX",(d,i)->flashZip(Overlay.ROCK)).setNegativeButton("Cancel",null).show();return;
-                }
-            }
             if(name.equals(Overlay.ONION)){
                 sourceDialog(name,"Onion   /   GameSwitcher","Use Onion-v4.3.1-1.zip. Allow 2.2 GB free. Starts in Onion’s GameSwitcher with up to 100 games from the inserted card. MainUI is unavailable.","https://github.com/OnionUI/Onion/releases/download/v4.3.1-1/Onion-v4.3.1-1.zip");return;
             }
@@ -584,8 +575,8 @@ public class Bench extends Activity {
             }
             if(name.equals(Overlay.KNULLI)){
                 new AlertDialog.Builder(this).setTitle("KNULLI   /   RG35XX-H")
-                    .setMessage("Experimental. Install Supernova for extraction and ROCKNIX for software graphics first. Download the three RG35XX-H Gladiator II 7z parts and extract together. Choose the resulting .img.gz with 4 GB free.")
-                    .setPositiveButton("Choose image",(d,j)->{if(base()==null)toast("Install Supernova first");else pick(1);})
+                    .setMessage("Experimental. Download the three RG35XX-H Gladiator II 7z parts and extract together. Choose the resulting .img.gz with 4 GB free.")
+                    .setPositiveButton("Choose image",(d,j)->pick(1))
                     .setNeutralButton("Downloads",(d,j)->url("https://github.com/knulli-cfw/distribution/releases/tag/20250813")).show();return;
             }
             if(name.equals(Overlay.ROCK)){
@@ -605,10 +596,6 @@ public class Bench extends Activity {
             .setPositiveButton("Flash online",(d,i)->install(model,null,address))
             .setNeutralButton("Choose file",(d,i)->{target=model;pick(1);})
             .setNegativeButton("Browser",(d,i)->url(address)).show();
-    }
-    File base(){
-        for(String id:shelf.list(false))if(!Overlay.supported(shelf.model(id)))return new File(shelf.dir(id),"root");
-        return null;
     }
     void flashMu(){
         List<String> devices=new ArrayList<>(shelf.hashes.keySet());
@@ -701,14 +688,29 @@ public class Bench extends Activity {
         }catch(IOException e){connection.disconnect();throw e;}
     }
     void install(String profile,Uri uri,String address){
-        online=address!=null;cancelled=false;committed=false;
+        RuntimeFiles files=new RuntimeFiles(shelf);
+        String missing=files.missing(profile);
+        if(!missing.isEmpty()){
+            new AlertDialog.Builder(this).setTitle("Prepare Linux files")
+                .setMessage("Download "+missing+" from the official images? Only the required Linux folders are kept. These downloads are additional to "+Overlay.title(profile)+". No extra system cards will be created. You can clear the cache from Cards.")
+                .setPositiveButton("Download and flash",(d,i)->installReady(profile,uri,address,files,true))
+                .setNegativeButton("Cancel",null).show();
+        }else installReady(profile,uri,address,files,false);
+    }
+    void installReady(String profile,Uri uri,String address,RuntimeFiles files,boolean fetch){
+        online=address!=null||fetch;cancelled=false;committed=false;
         transferLine="Connecting to the firmware host…";
         task("Preparing "+profile,()->{
+            File tools=files.prepare(profile,url->{
+                if(!fetch)throw new IOException("Linux files changed. Restart the import.");
+                return download(url);
+            },this::progress);
+            if(cancelled)return;
             String id=UUID.randomUUID().toString();File slot=shelf.dir(id);
             if(!slot.mkdir())throw new IOException("Could not create card");
             try(InputStream in=uri==null?download(address):getContentResolver().openInputStream(uri)){
                 if(in==null)throw new IOException("Could not read image");
-                if(Overlay.supported(profile))Overlay.install(this,in,slot,profile,base(),this::progress);
+                if(Overlay.supported(profile))Overlay.install(this,in,slot,profile,tools,this::progress);
                 else new Card(this::progress,shelf.hashes.get(profile)).install(in,slot);
             }catch(Exception e){Card.cleanup(slot);throw e;}
             synchronized(Bench.this){committed=!cancelled;}

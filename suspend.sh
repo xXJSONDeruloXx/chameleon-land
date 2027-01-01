@@ -17,7 +17,15 @@ echo "3305ec4ebbb12f5fa9521fb8e7283bb1066de7a2d3359ebb4900f044485bf040  source.t
 tar xf source.tar
 cd dmtcp
 patch -p1 < "$repo/suspend.patch"
-python3 "$repo/cross.py"
+pages=4096
+out="$repo/out/system/suspend"
+if [ "${1:-64}" = 16k ]; then
+ pages=16384
+ out="$repo/out/system/suspend16"
+ mkdir -p "$out"
+ sed -i 's/stackArea.size + 4095/stackArea.size + (MTCP_PAGE_SIZE - 1)/;s/stackArea.size - 4095/stackArea.size - (MTCP_PAGE_SIZE - 1)/' src/processinfo.cpp
+fi
+python3 "$repo/cross.py" "$pages"
 if [ "${1:-64}" = 32 ]; then
  # The ARMHF timer hooks resolve glibc's time64 entry points.
  export CPPFLAGS="${CPPFLAGS:-} -D_TIME_BITS=64 -D_FILE_OFFSET_BITS=64"
@@ -57,7 +65,8 @@ make -j6 HOST_IS_AARCH64=aarch64 LIBS=-latomic
 touch src/mtcp/main.c
 make -C src/mtcp HOST_IS_AARCH64=aarch64 LDFLAGS=-Wl,-Ttext-segment=0x100000
 make HOST_IS_AARCH64=aarch64 LIBS=-latomic install DESTDIR="$work/install"
-out="$repo/out/system/suspend"
+grep -qx "#define MTCP_PAGE_SIZE $pages" include/config.h
+aarch64-linux-gnu-gcc -O2 "$repo/waitgpu.c" -o "$out/waitgpu"
 cp COPYING COPYING.LESSER "$out"
 cd "$work/install/cham-snap"
 for f in bin/dmtcp_{command,coordinator,launch,restart} bin/mtcp_restart lib/dmtcp/libdmtcp.so;do
